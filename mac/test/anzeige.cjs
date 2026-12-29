@@ -16,11 +16,12 @@ const mail = { mails: [{ i: 'A:1', f: 'Kim <i>Beispiel</i>', s: 'Fragen zur näc
   const A = await mk({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }), B = await mk({ ...devices['iPhone 14'] });
   await A.click('#sw'); await an(A); ok('ohne Helfer stehen Beispieldaten da', /noch Beispieldaten/.test(await zu(A, 'heute')));
   if (process.env.HELFER) console.log(execFileSync(process.env.HELFER, [em, pw, path.join(tmp, 'mail.json')]).toString().trim());
-  else await A.evaluate(async ([mail, T, U2]) => {
+  else await A.evaluate(async ([mail, T, U2, U3, U4]) => {
     const { resume } = await import('./sync.js'), s = await resume(), set = (id, v) => s.doc('dash/' + id).set({ t: 'mac', ...v });
     await set('mac-kal-' + T.slice(0, 7), { ev: [{ i: 'a', n: 'Mac-Termin <b>&', o: 'Büro', k: 'P', a: T + 'T10:00', z: T + 'T11:30' }, { i: 'b', n: 'Mac-Überschneidung', k: 'P', a: T + 'T11:00', z: T + 'T12:00' }, { i: 'c', n: 'Mac-Ganztag', k: 'P', g: 1, a: T, z: U2 }] });
+    await set('mac-geb', { geb: [{ n: 'Oma Test', d: U3 }, { n: 'Alex Muster', d: U4 }] });
     await set('mac-mail', { mails: mail.mails.map(m => ({ ...m, b: 'Gmail' })), boxen: ['Gmail'] }); await set('mac-paket', { pakete: mail.pakete }); await set('mac-status', { at: new Date().toISOString(), problem: false });
-  }, [mail, tag(0), tag(1)]);
+  }, [mail, tag(0), tag(1), tag(2).slice(5), tag(100).slice(5)]);
   await A.waitForFunction(() => /Stand \d\d:\d\d/.test(document.querySelector('#v').innerText)); await an(B); await B.waitForFunction(() => /Stand/.test(document.querySelector('#v').innerText));
   for (const [p, n] of [[A, 'mac'], [B, 'iphone']]) {
     let t = await zu(p, 'heute'); ok(n + ' Heute: Termine, Mails, Pakete', /Mac-Termin <b>&/.test(t) && /Mac-Ganztag/.test(t) && /Kim <i>Beispiel<\/i>/.test(t) && /Kopfhörer Modell X/.test(t) && /Heute, 14 bis 18 Uhr/.test(t) && /2 unterwegs/.test(t) && /1 neu/.test(t));
@@ -30,7 +31,8 @@ const mail = { mails: [{ i: 'A:1', f: 'Kim <i>Beispiel</i>', s: 'Fragen zur näc
     await p.screenshot({ path: path.join(tmp, n + '-heute.png'), fullPage: true });
     t = await zu(p, 'kalender'); ok(n + ' Kalender', /Mac-Überschneidung/.test(t) && /Stand/.test(t)); await p.screenshot({ path: path.join(tmp, n + '-kalender.png') });
     t = await zu(p, 'pakete'); ok(n + ' Pakete', /Zugestellt heute/.test(t) && /Morgen/.test(t)); await p.screenshot({ path: path.join(tmp, n + '-pakete.png') });
-    ok(n + ' Ganztägiges unter Events', /Mac-Ganztag[\s\S]*aus dem Kalender/.test(await zu(p, 'events')));
+    t = await zu(p, 'events'); ok(n + ' Ganztägiges unter Events', /Mac-Ganztag[\s\S]*aus dem Kalender/.test(t));
+    ok(n + ' Geburtstage', /2\s+Tage bis Geburtstag von Oma Test/.test(t) && /Geburtstage[\s\S]*Oma Test[\s\S]*2 Tage[\s\S]*Alex Muster[\s\S]*100 Tage/.test(t) && !/bis Geburtstag von Alex/.test(t)); await p.screenshot({ path: path.join(tmp, n + '-events.png') });
   }
   let t = await zu(A, 'mails'); ok('Wichtig ohne Newsletter', !/Newsletter-Angebot/.test(t)); await A.click('[data-box=Alle]'); ok('Alle mit Newsletter', /Newsletter-Angebot/.test(await A.innerText('#v')));
   await A.click('[data-mail]'); await zu(B, 'mails'); await B.waitForFunction(() => /0 neu/.test(document.querySelector('#v').innerText)); ok('gelesen wird abgeglichen', true); await B.screenshot({ path: path.join(tmp, 'iphone-mails.png') });
