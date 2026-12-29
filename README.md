@@ -8,3 +8,7 @@ Persönliches Dashboard als Web-App für Mac, iPhone und iPad. Statische Seite o
 - `vendor/` Firebase JS SDK 13.5.1 (Apache-2.0), `fonts/` Figtree (OFL)
 
 Persönliche Daten gehören nie in dieses Repository. Sicherungsdateien (`dashboard-sicherung-*.json`) sind unverschlüsselt und über `.gitignore` ausgeschlossen.
+
+## Mac-Helfer
+
+`mac/` enthält ein kleines Programm für die Menüleiste. Es liest Apple Kalender und Apple Mail (nur lesend), verschlüsselt Termine, Absender, Betreff und Paketstatus auf dem Mac und lädt sie in den eigenen Bereich hoch. Mailtexte und Passwörter werden nicht übertragen. Bauen: `mac/bauen.sh` auf einem Mac, oder automatisch über GitHub Actions. Tests: `node --test mac/test/mail.test.cjs` und `mac/test/pruefen.sh`.

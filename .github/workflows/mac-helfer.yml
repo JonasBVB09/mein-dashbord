@@ -1,0 +1,23 @@
+name: Mac-Helfer
+on:
+  push:
+    paths: ['mac/**', '.github/workflows/mac-helfer.yml', '*.js', 'firestore.rules']
+permissions:
+  contents: read
+jobs:
+  bauen:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: mac/bauen.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: Dashboard-Helfer, path: mac/build/Dashboard-Helfer.zip, retention-days: 14 }
+      - run: node --test mac/test/mail.test.cjs
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: Echter Helfer gegen Firebase-Emulator und Web-App
+        run: |
+          npm i --prefix "$RUNNER_TEMP/w" playwright@1 firebase-tools@14
+          "$RUNNER_TEMP/w/node_modules/.bin/playwright" install chromium
+          NODE_PATH="$RUNNER_TEMP/w/node_modules" FIREBASE="$RUNNER_TEMP/w/node_modules/.bin/firebase" HELFER="$PWD/mac/build/testlauf" mac/test/pruefen.sh
