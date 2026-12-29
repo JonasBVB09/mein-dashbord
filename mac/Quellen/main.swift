@@ -5,6 +5,10 @@ import SwiftUI
     private var modell: Modell!, zeichen: NSStatusItem!, fenster: NSWindow?
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        // Nur eine Kopie laufen lassen, sonst fragen zwei Helfer gleichzeitig Mail ab
+        if let b = Bundle.main.bundleIdentifier, let a = NSRunningApplication.runningApplications(withBundleIdentifier: b).first(where: { $0 != .current }) {
+            a.activate(); exit(0)
+        }
         modell = Modell()
         zeichen = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         zeichen.button?.image = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: "Dashboard-Helfer")
@@ -17,7 +21,8 @@ import SwiftUI
         b.addItem(withTitle: "Alles auswählen", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         b.addItem(withTitle: "Fenster schließen", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         NSApp.mainMenu = haupt
-        if !modell.fertig { zeigen() }
+        // Wer den Helfer von Hand öffnet, soll sehen, wann er fertig ist
+        if !modell.fertig || !modell.autostart { zeigen() }
     }
 
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { zeigen(); return true }
