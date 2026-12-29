@@ -96,7 +96,7 @@ const total=()=>exs().reduce((a,e)=>a+(e.kg||0),0),lastW=()=>weights().at(-1);
 const V={
 heute(){
   const T=today(),h=new Date().getHours()+new Date().getMinutes()/60,g=nextDay(),dn=doneToday(),E=evs(),e=E[0],td=list('todo').sort((a,b)=>a.done-b.done||a.ord-b.ord),ml=wichtig(),pk=packs(),c=curve();
-  let nx=events(T).filter(x=>x.a>h),nt='Als Nächstes';for(let i=1;!nx.length&&i<15;i++){const d=iso(add(new Date(),i));nx=events(d);nt=i===1?'Morgen':df(d,{weekday:'long'})}
+  let nx=events(T).filter(x=>x.a>h),nt='Als Nächstes';for(let i=1;!nx.length&&i<15;i++){const d=iso(add(new Date(),i));nx=events(d);if(nx.length)nt=i===1?'Morgen':df(d,{weekday:'long'})}
   const mins=nx.length?Math.round((nx[0].a-h)*60):0,gx=exs(g).length;
   return top_(['Moin',esc(S.profil?.name)].filter(Boolean).join(' '),df(T,{weekday:'long',day:'numeric',month:'long'}))+`<div class="home">
 <button class="card solid next" data-go="kalender" style="background:var(--blue)"><div class="r sp"><b>${nt}</b><b>${nt!=='Als Nächstes'||!nx.length?'':mins<90?`in ${mins} Min.`:`in ${Math.round(mins/60)} Std.`}</b></div><div class="el" style="font-size:27px;font-weight:750;letter-spacing:-.025em;margin:5px 0 1px">${nx.length?esc(nx[0].n):'Keine Termine'}</div><div class="el">${nx.length?`${hm(nx[0].a)} bis ${hm(nx[0].z)}${nx[0].s?', '+esc(nx[0].s):''}`:'in den nächsten zwei Wochen'}</div></button>
