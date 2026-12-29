@@ -20,6 +20,17 @@ test('Trainings mit fehlenden Angaben und verschiedenen Einheiten', () => {
   assert.deepEqual(w(''), [46, undefined, undefined]); assert.deepEqual(w('280,5 kcal', '5200 m'), [46, 281, 5.2]); assert.deepEqual(w('280.5', '3.1 mi'), [46, 281, 4.99]); assert.deepEqual(w('1,172 kcal', '10,25 km'), [46, 1172, 10.25]);
   J(parse(datei([], ['kaputt', '||||'])), {});
 });
+test('Format vom echten iPhone: Dezimalkomma mit vielen Stellen, Leerzeilen, umbrochene Zeilen', () => {
+  const a = '2026-05-04T18:00:10+02:00|', z = '2026-05-04T19:10:40+02:00|', soll = { t: 'wo', date: '2026-05-04', at: '18:00', art: 'Tennis', min: 71, kcal: 1111, km: 4.54 };
+  for (const um of ['', '\n']) J(Object.values(parse(datei([], [`Tennis|${a}${um}${z}1111,22233344455|4,536 km\n`, `Functional Strength Training|2026-05-03T18:00:10+02:00|${um}2026-05-03T18:30:10+02:00|123,456|\n`]))),
+    [soll, { t: 'wo', date: '2026-05-03', at: '18:00', art: 'Functional Strength Training', min: 30, kcal: 123 }]);
+  J(Object.keys(parse(datei([], ['kaputt|x', `Tennis|${a}${z}5|`]))), ['wo-2026-05-04T18-00']);
+});
+test('Schrittwert ohne Auswahl „Wert“ wird gemeldet statt falsch gezählt', () => {
+  const z = ['2026-12-28T09:00:00+01:00', '2026-12-28T09:10:00+01:00'];
+  for (const w of ['100', '100 count', '100 Schritte']) assert.equal(parse(datei([alt, [...z, w, 'X']]))['steps-2026-12-28'].n, 100);
+  for (const w of ['Schritte', '28.12.2026, 09:00', '2026-12-28T09:00:00+01:00']) assert.throws(() => parse(datei([alt, [...z, w, 'X']])), /=wert/);
+});
 test('falsche oder abgeschnittene Dateien werden abgelehnt', () => {
   assert.throws(() => parse('hallo')); assert.throws(() => parse(bsp.replace('Apple Watch Beispiel\n', ''))); assert.throws(() => parse(bsp.replace('2026-03-11T08:00:00+01:00', 'gestern')));
 });

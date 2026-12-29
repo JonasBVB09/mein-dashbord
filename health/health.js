@@ -33,13 +33,14 @@ function parse(text) {
   const B = {}; let cur = null;
   for (const l of lines.slice(1)) { const m = l.match(/^=(stand|start|ende|wert|quelle|trainings)$/i); if (m) B[cur = m[1].toLowerCase()] = []; else if (cur) B[cur].push(l); }
   const out = {}, now = time((B.stand || [])[0] || ''), n = (B.wert || []).length;
-  for (const k of ['start', 'ende', 'quelle']) if ((B[k] || []).length !== n) throw new Error('Die Health-Datei ist unvollständig.');
+  for (const k of ['start', 'ende', 'quelle']) if ((B[k] || []).length !== n) throw new Error(`Die Health-Datei ist unvollständig: ${n} Werte, aber ${(B[k] || []).length} Zeilen bei „${k}“.`);
 
   // Schritte: iPhone und Uhr zählen beide. Wie in Apple Health gilt für jeden Zeitraum nur eine Quelle, die Uhr zuerst.
   const Q = {};
   for (let i = 0; i < n; i++) {
-    const a = time(B.start[i]), z = time(B.ende[i]), v = num(B.wert[i], true);
-    if (a == null || z == null || v == null) throw new Error('Die Health-Datei ist an einer Stelle nicht lesbar.');
+    const a = time(B.start[i]), z = time(B.ende[i]), v = /^\d[\d.,\s\u202f]*[^\d]*$/.test(B.wert[i]) ? num(B.wert[i], true) : null;
+    if (a == null || z == null) throw new Error('In der Health-Datei ist ein Datum nicht lesbar. Im Kurzbefehl muss ISO 8601 mit Uhrzeit eingestellt sein.');
+    if (v == null) throw new Error('In der Health-Datei sind die Schrittwerte nicht lesbar. Im Kurzbefehl muss unter „=wert“ der Wert ausgewählt sein.');
     const q = B.quelle[i]; (Q[q] = Q[q] || []).push({ a, z: Math.max(z, a + 1000), v });
   }
   const rank = q => /watch/i.test(q) ? 0 : /iphone/i.test(q) ? 1 : 2, sum = q => Q[q].reduce((s, x) => s + x.v, 0), days = {};
@@ -59,10 +60,17 @@ function parse(text) {
   const D = Object.keys(days).sort().slice(1);
   for (const d of D) { out['steps-' + d] = { t: 'steps', date: d, n: Math.round(days[d]) }; if (now != null && date(now) === d) out['steps-' + d].at = clock(now); }
 
+  // Ein Training hat genau vier Striche. Ist eine Zeile dazwischen umbrochen, gehört die nächste dazu.
+  const T = []; let buf = '';
   for (const l of B.trainings || []) {
+    const c = x => x.split('|').length - 1; buf = c(buf + l) > 4 ? l : buf + l;
+    if (c(buf) >= 4) { T.push(buf); buf = ''; }
+  }
+  for (const l of T) {
     const f = l.split('|').map(x => x.trim()), a = time(f[1] || ''), z = time(f[2] || ''); if (a == null || z == null || z <= a) continue;
     const v = { t: 'wo', date: date(a), at: clock(a), art: f[0].slice(0, 60) || 'Training', min: Math.max(1, Math.round((z - a) / 6e4)) };
-    let e = num(f[3], true), k = num(f[4]);
+    // Ohne Einheit (Actions liefert „201,875…“) ist das Komma immer ein Dezimalkomma
+    let e = num(f[3], /[a-z]/i.test(f[3])), k = num(f[4]);
     if (e && /kj/i.test(f[3])) e /= 4.184; if (e) v.kcal = Math.round(e);
     if (k) { if (/\d\s*m$/i.test(f[4]) || !/[a-z]/i.test(f[4]) && k > 200) k /= 1000; else if (/mi/i.test(f[4])) k *= 1.609344; if (k >= .05) v.km = Math.round(k * 100) / 100; }
     out['wo-' + v.date + 'T' + v.at.replace(':', '-')] = v;
