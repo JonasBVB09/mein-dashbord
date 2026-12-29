@@ -15,7 +15,7 @@ const mail = { mails: [{ i: 'A:1', f: 'Kim <i>Beispiel</i>', s: 'Fragen zur näc
   const zu = async (p, v) => { await p.evaluate(v => location.hash = v, v); await p.waitForTimeout(150); return p.evaluate(() => document.querySelector('#v').innerText); };
   const A = await mk({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }), B = await mk({ ...devices['iPhone 14'] });
   await A.click('#sw'); await an(A); ok('ohne Helfer stehen Beispieldaten da', /noch Beispieldaten/.test(await zu(A, 'heute')));
-  if (process.env.HELFER) console.log(execFileSync(process.env.HELFER, [em, pw, path.join(tmp, 'mail.json')]).toString().trim());
+  if (process.env.HELFER) console.log(execFileSync(process.env.HELFER, [em, pw, path.join(tmp, 'mail.json'), path.join(__dirname, 'health-beispiel.txt'), path.join(__dirname, '../../health/health.js')]).toString().trim());
   else await A.evaluate(async ([mail, T, U2, U3, U4]) => {
     const { resume } = await import('./sync.js'), s = await resume(), set = (id, v) => s.doc('dash/' + id).set({ t: 'mac', ...v });
     await set('mac-kal-' + T.slice(0, 7), { ev: [{ i: 'a', n: 'Mac-Termin <b>&', o: 'Büro', k: 'P', a: T + 'T10:00', z: T + 'T11:30' }, { i: 'b', n: 'Mac-Überschneidung', k: 'P', a: T + 'T11:00', z: T + 'T12:00' }, { i: 'c', n: 'Mac-Ganztag', k: 'P', g: 1, a: T, z: U2 }] });

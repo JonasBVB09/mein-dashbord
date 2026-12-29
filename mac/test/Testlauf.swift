@@ -20,6 +20,9 @@ func testlauf() {
             try await sp.sichern(["mac-geb": Kalender.geburtstagsEintrag([g("Geburtstag von Oma Test", -363), g("Geburtstag von Oma Test", 2), g("Alex Muster hat Geburtstag", 100)])])
             let j = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: a[3]))) as! [String: Any]
             try await sp.sichern(MailLeser.umwandeln(j, namen: ["A": "Gmail", "B": "Podcast"]))
+            let h = try Gesundheit.eintraege(String(contentsOfFile: a[4], encoding: .utf8), skript: String(contentsOfFile: a[5], encoding: .utf8))
+            guard h.count == 4, h["steps-2026-03-11"] != nil, (try? Gesundheit.eintraege("kaputt", skript: String(contentsOfFile: a[5], encoding: .utf8))) == nil else { throw Fehler.text("Health: \(h.keys.sorted())") }
+            try await sp.sichern(h)
             try await sp.sichern(["mac-status": ["t": "mac", "at": ISO8601DateFormatter().string(from: Date()), "kal": true, "mail": true, "problem": false]])
             print("OK   Helfer hat hochgeladen")
         } catch { print("FAIL Helfer:", error.localizedDescription); code = 1 }

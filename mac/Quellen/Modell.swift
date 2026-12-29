@@ -12,6 +12,8 @@ import ServiceManagement
     @Published var ohneKalender: Set<String> { didSet { d.set(Array(ohneKalender), forKey: "ohneKalender"); anstossen(3) } }
     @Published var konten: [Konto] = []
     @Published var mailNamen: [String: String] { didSet { d.set(mailNamen, forKey: "mailNamen"); anstossen(3) } }
+    @Published var health: Bool { didSet { d.set(health, forKey: "health"); healthInfo = ""; if health { anstossen(1) } } }
+    @Published var healthInfo = ""
     @Published var mailProblem = ""
     @Published var autostart = SMAppService.mainApp.status == .enabled
 
@@ -21,6 +23,7 @@ import ServiceManagement
     init() {
         ohneKalender = Set(d.stringArray(forKey: "ohneKalender") ?? [])
         mailNamen = d.dictionary(forKey: "mailNamen") as? [String: String] ?? [:]
+        health = d.bool(forKey: "health")
         if let z = Schluesselbund.lesen() { speicher = Speicher(z); email = z.email }
         kalenderNeu()
         let nc = NotificationCenter.default
@@ -101,6 +104,14 @@ import ServiceManagement
                     if r.fehler > 0 { probleme.append("Ein Mail-Konto war nicht lesbar.") }
                     try await s.sichern(r.eintraege); mailZuletzt = Date()
                 } catch let e as MailFehler { probleme.append(e.localizedDescription) }
+            }
+            if health {
+                do {
+                    if let t = try await Gesundheit.lesen() {
+                        guard let u = Bundle.main.url(forResource: "health", withExtension: "js") else { throw Fehler.text("Skript fehlt.") }
+                        let e = try Gesundheit.eintraege(t, skript: String(contentsOf: u, encoding: .utf8)); try await s.sichern(e); healthInfo = "Health-Datei gelesen, \(e.count) Einträge"
+                    } else { healthInfo = "Noch keine Health-Datei vom iPhone gefunden." }
+                } catch { healthInfo = error.localizedDescription }
             }
             let jetzt = Date()
             try await s.sichern(["mac-status": ["t": "mac", "at": ISO8601DateFormatter().string(from: jetzt), "kal": kalenderErlaubt, "mail": !mailNamen.isEmpty, "problem": !probleme.isEmpty]])
