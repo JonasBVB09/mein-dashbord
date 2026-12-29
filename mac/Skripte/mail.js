@@ -1,76 +1,82 @@
 // Liest Apple Mail, verändert nichts. Aufruf: osascript -l JavaScript <paket.js + mail.js> <Eingabe als JSON>
 // Eingabe: {konten: [Konto-IDs] oder null für die reine Kontenliste, merk: Ergebnis des letzten Laufs}
-const ALT = 30, OBEN = 40, BLOCK = 50, HOECHSTENS = 1500, BUDGET = 100e3; // Tage, Mails, Mails je Abfrage, Mails je Konto, Millisekunden
+// In vollen Postfächern kostet jede einzelne Abfrage mehrere Sekunden. Deshalb: nur Mails ab dem Tag der Einrichtung,
+// wenige Sammelabfragen, und alles Bekannte bleibt in merk (nur auf dem Mac gespeichert).
+const ALT = 30, OBEN = 40, ERSTE = 10, BUDGET = 150e3; // Tage, Mails in der App, Mails der ersten Abfrage, Millisekunden
 
-function eingang(Mail, acc) {
-  const id = acc.id();
-  try { for (const b of Mail.inbox.mailboxes()) if (b.account().id() === id) return b; } catch (e) { /* zweiter Weg */ }
-  for (const n of ['INBOX', 'Inbox', 'Posteingang']) try { const b = acc.mailboxes.byName(n); b.name(); return b; } catch (e) { /* nächster Name */ }
-  return null;
+function quelle(Mail) {
+  const q = s => '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"', app = Application.currentApplication(); app.includeStandardAdditions = true;
+  const FELD = { id: 'id', bet: 'subject', abs: 'sender', dat: 'date received', gel: 'read status', kopf: 'all headers', text: 'content' };
+  const frage = (konto, name, was) => app.runScript(`tell application "Mail"\nwith timeout of 60 seconds\nset b to mailbox ${q(name)} of account id ${q(konto)}\nreturn ${was}\nend timeout\nend tell`);
+  return {
+    konten: () => Mail.accounts().map(a => ({ id: a.id(), name: a.name(), mails: [].concat(a.emailAddresses() || []) })),
+    eingang(konto) { // Name des Posteingangs und ob die neueste Mail hinten steht
+      const acc = Mail.accounts().find(a => a.id() === konto); if (!acc) return null;
+      let box = null;
+      try { box = Mail.inbox.mailboxes().find(b => b.account().id() === konto) || null; } catch (e) { /* zweiter Weg */ }
+      for (const n of box ? [] : ['INBOX', 'Inbox', 'Posteingang']) try { const b = acc.mailboxes.byName(n); b.name(); box = b; break; } catch (e) { /* nächster Name */ }
+      if (!box) return null;
+      const n = box.messages.length; let hinten = false;
+      if (n > 1) try { hinten = box.messages.at(0).dateReceived() < box.messages.at(n - 1).dateReceived(); } catch (e) { /* vorn ist üblich */ }
+      return { n: box.name(), hinten };
+    },
+    anzahl: (konto, name) => frage(konto, name, 'count of messages of b'),
+    block(konto, name, von, bis, felder) {
+      const r = frage(konto, name, '{' + felder.map(f => `${FELD[f]} of messages ${von} thru ${bis} of b`).join(', ') + '}');
+      return Object.fromEntries(felder.map((f, i) => [f, r[i]]));
+    }
+  };
 }
 
-// Holt die Mails von..bis (ab 1) in einem Rutsch. Einzelne Abfragen je Mail wären bei vollen Postfächern viel zu langsam.
-function blockHolen(kontoId, box, von, bis) {
-  const q = s => '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"', m = ` of messages ${von} thru ${bis} of b`;
-  const app = Application.currentApplication(); app.includeStandardAdditions = true;
-  const [id, bet, abs, dat, gel] = app.runScript(`tell application "Mail"
-with timeout of 60 seconds
-set b to mailbox ${q(box.name())} of account id ${q(kontoId)}
-return {id${m}, subject${m}, sender${m}, date received${m}, read status${m}}
-end timeout
-end tell`);
-  return { id, bet, abs, dat, gel };
-}
-function blockEinzeln(kontoId, box, von, bis) {
-  const r = { id: [], bet: [], abs: [], dat: [], gel: [] };
-  for (let i = von - 1; i < bis; i++) { const m = box.messages.at(i); r.id.push(m.id()); r.bet.push(m.subject()); r.abs.push(m.sender()); r.dat.push(m.dateReceived()); r.gel.push(m.readStatus()); }
-  return r;
-}
-
-// Reicht die Zeit nicht, bleibt der Rest für den nächsten Lauf. sagen() bekommt nur Zahlen, nie Inhalte.
-function lesen(Mail, ein, jetzt, holen = blockHolen, uhr = Date.now, sagen = () => {}) {
-  const konten = Mail.accounts().map(a => ({ id: a.id(), name: a.name(), mails: [].concat(a.emailAddresses() || []) }));
-  if (!ein.konten) return { konten };
-  const merk = {}, alt = ein.merk || {}, mails = [], fehler = [], grenze = new Date(jetzt - ALT * 864e5), start = uhr(), rest = () => uhr() - start < BUDGET;
-  for (const [k, m] of Object.entries(alt)) if (m.v && ein.konten.includes(k.split(':')[0]) && new Date(m.v.at) > grenze) merk[k] = m;
-  for (const acc of Mail.accounts()) {
-    const aid = acc.id(); if (!ein.konten.includes(aid)) continue;
-    const z = { n: 0, bloecke: 0, einzeln: 0, mails: 0, neu: 0, koepfe: 0, texte: 0 };
+// sagen() bekommt nur Zahlen, nie Inhalte. Reicht die Zeit nicht, macht der nächste Lauf weiter.
+function lesen(Q, ein, jetzt, uhr = Date.now, sagen = () => {}) {
+  if (!ein.konten) return { konten: Q.konten() };
+  const alt = ein.merk || {}, merk = {}, fehler = [], start = uhr(), zeit = () => uhr() - start;
+  const ab = alt.ab || { t: tagStr(jetzt) }; merk.ab = ab;
+  const [j, m, t] = ab.t.split('-').map(Number), grenze = new Date(Math.max(new Date(j, m - 1, t), jetzt - ALT * 864e5));
+  for (const [k, e] of Object.entries(alt)) if (ein.konten.includes(k.split(':')[0]) && e.s !== undefined && new Date(e.at) >= grenze) merk[k] = { ...e };
+  for (const konto of ein.konten) {
+    const z = { neu: 0, texte: 0 }, eigene = Object.keys(merk).filter(k => k.startsWith(konto + ':'));
     try {
-      const box = eingang(Mail, acc); if (!box) { fehler.push(aid); sagen('kein Posteingang'); continue; }
-      const M = box.messages, n = z.n = M.length; let vorn = true, fertig = true; sagen('Postfach ' + n);
-      if (n > 1) try { vorn = M.at(0).dateReceived() >= M.at(n - 1).dateReceived(); } catch (e) { /* neueste zuerst ist üblich */ }
-      sagen('neueste ' + (vorn ? 'vorn' : 'hinten') + ', ' + (uhr() - start) + ' ms');
-      const oben = []; let gesehen = 0;
-      for (let p = 0; p < Math.min(n, HOECHSTENS); p += BLOCK) {
-        if (!rest()) { fertig = false; break; }
-        const von = vorn ? p + 1 : Math.max(1, n - p - BLOCK + 1), bis = vorn ? Math.min(n, p + BLOCK) : n - p;
-        let B; try { B = holen(aid, box, von, bis); } catch (e) { if (z.einzeln++ > 2) throw e; sagen('einzeln: ' + String(e.message || e).slice(0, 120)); B = blockEinzeln(aid, box, von, bis); }
-        z.bloecke++; sagen(`Block ${von}-${bis}, ${uhr() - start} ms`);
-        const R = B.id.map((id, i) => i).filter(i => B.dat[i] && B.dat[i] > grenze).sort((a, b) => B.dat[b] - B.dat[a]); let neuHier = 0;
-        for (const i of R) {
-          const k = aid + ':' + B.id[i], bet = B.bet[i] || '', abs = B.abs[i] || ''; let e = alt[k];
-          const m = () => { const x = M.at(von - 1 + i); if (x.id() !== B.id[i]) throw Error('verschoben'); return x; };
-          const masse = () => { z.koepfe++; return /^(list-unsubscribe|list-id):|^precedence:\s*(bulk|list)/im.test(m().allHeaders() || ''); };
-          const platz = gesehen++; z.mails++;
-          if (!e) {
-            neuHier++; z.neu++; if (!rest()) { fertig = false; if (platz >= OBEN) break; }
-            else try { e = { t: B.dat[i].toISOString().slice(0, 10) }; const v = versand(abs, bet, () => { z.texte++; return m().content(); }, B.dat[i], () => { try { return masse(); } catch (x) { return false; } }); if (v) e.v = v; } catch (x) { e = undefined; fertig = false; }
+      const box = alt['box:' + konto] || Q.eingang(konto); if (!box) { fehler.push(konto); sagen('kein Posteingang'); continue; }
+      merk['box:' + konto] = box; sagen('Posteingang ' + zeit() + ' ms');
+      let n = box.hinten ? Q.anzahl(konto, box.n) : Infinity; const da = new Set(); let von = 1, breite = Math.min(OBEN, Math.max(ERSTE, eigene.length + 5)), ganz = false;
+      // Platz 1 ist immer die neueste Mail, egal an welchem Ende Mail sie führt
+      const hole = (a, b, felder) => {
+        if (!box.hinten) return Q.block(konto, box.n, a, b, felder);
+        const r = Q.block(konto, box.n, n - b + 1, n - a + 1, felder); for (const f of felder) r[f] = [...r[f]].reverse(); return r;
+      };
+      while (von <= OBEN && von <= n) {
+        if (von > 1 && zeit() > BUDGET) break;
+        let bis = Math.min(n, von + breite - 1), B;
+        try { B = hole(von, bis, ['id', 'dat', 'gel']); } catch (e) { if (n !== Infinity) throw e; n = Q.anzahl(konto, box.n); if (!n) { ganz = true; break; } bis = Math.min(n, bis); B = hole(von, bis, ['id', 'dat', 'gel']); }
+        sagen(`Liste ${von}-${bis}, ${zeit()} ms`);
+        const H = B.id.map((id, i) => i).filter(i => B.dat[i] && B.dat[i] >= grenze), neu = H.filter(i => !merk[konto + ':' + B.id[i]]);
+        for (const i of H) { const k = konto + ':' + B.id[i]; da.add(k); if (merk[k]) { merk[k].r = B.gel[i] ? 1 : 0; delete merk[k].x; } }
+        if (neu.length) {
+          const a = von + Math.min(...neu), b = von + Math.max(...neu), D = hole(a, b, ['id', 'bet', 'abs']); let K = null;
+          sagen(`Neue ${a}-${b}, ${zeit()} ms`);
+          try { K = hole(a, b, ['id', 'kopf']); } catch (e) { sagen('ohne Kopfzeilen'); }
+          for (const i of neu) {
+            const id = B.id[i], p = D.id.indexOf(id), kp = K ? K.id.indexOf(id) : -1; if (p < 0) continue; // inzwischen verschoben, nächstes Mal
+            const bet = D.bet[p] || '', abs = D.abs[p] || '', masse = kp >= 0 && /^(list-unsubscribe|list-id):|^precedence:\s*(bulk|list)/im.test(K.kopf[kp] || '');
+            const e = { at: B.dat[i].toISOString(), f: absender(abs).name, s: (bet || '(kein Betreff)').replace(/\s+/g, ' ').slice(0, 160), r: B.gel[i] ? 1 : 0, w: masse ? 0 : 1 };
+            const v = versand(abs, bet, () => { z.texte++; try { const x = hole(von + i, von + i, ['id', 'text']); return x.id[0] === id ? x.text[0] : ''; } catch (x) { return ''; } }, B.dat[i], () => masse);
+            if (v) { e.v = v; e.w = 1; }
+            merk[konto + ':' + id] = e; z.neu++;
           }
-          let w = e && (e.v ? 1 : e.w);
-          if (platz < OBEN && w === undefined && rest()) try { w = masse() ? 0 : 1; if (e) e.w = w; } catch (x) { /* nächstes Mal */ }
-          if (platz < OBEN) oben.push({ i: k, f: absender(abs).name, s: (bet || '(kein Betreff)').replace(/\s+/g, ' ').slice(0, 160), k: aid, at: B.dat[i].toISOString(), r: B.gel[i] ? 1 : 0, w: w === undefined ? 1 : w });
-          if (e) merk[k] = e;
         }
-        if (!R.length || (alt['voll:' + aid] && !neuHier && gesehen >= OBEN)) break;
+        if (H.length < B.id.length || bis >= n) { ganz = true; break; }
+        von = bis + 1; breite = 15;
       }
-      mails.push(...oben); if (fertig) merk['voll:' + aid] = {};
-      sagen(JSON.stringify({ ...z, fertig, ms: uhr() - start }));
-    } catch (e) { fehler.push(aid); sagen('Fehler: ' + String(e.message || e).slice(0, 120)); }
+      // Gelöschte oder verschobene Mails nicht mehr zeigen, ihre Pakete aber behalten
+      if (ganz) for (const k of eigene) if (!da.has(k)) merk[k].x = 1;
+      sagen(JSON.stringify({ gezeigt: da.size, ...z, ganz, ms: zeit() }));
+    } catch (e) { fehler.push(konto); delete merk['box:' + konto]; sagen('Fehler: ' + String(e.message || e).slice(0, 120)); }
   }
-  // Was dieser Lauf nicht erreicht hat, bleibt gemerkt: 30 Tage lang, bei Fehlern alles
-  for (const [k, m] of Object.entries(alt)) if (!merk[k] && (fehler.includes(k.split(':')[0]) || (ein.konten.includes(k.split(':')[0]) && new Date(m.t || 0) > grenze))) merk[k] = m;
-  return { konten, fehler, merk, mails: mails.sort((a, b) => a.at < b.at ? 1 : -1), pakete: pakete(Object.values(merk).filter(m => m.v).map(m => m.v), jetzt) };
+  const E = Object.entries(merk).filter(([, e]) => e.s !== undefined);
+  return { fehler, merk, pakete: pakete(E.filter(([, e]) => e.v).map(([, e]) => e.v), jetzt),
+    mails: E.filter(([, e]) => !e.x).map(([i, e]) => ({ i, f: e.f, s: e.s, k: i.split(':')[0], at: e.at, r: e.r, w: e.w })).sort((a, b) => a.at < b.at ? 1 : -1).slice(0, OBEN) };
 }
 
-function run(argv) { return JSON.stringify(lesen(Application('com.apple.mail'), JSON.parse(argv[0]), new Date(), blockHolen, Date.now, t => console.log('#' + t))); }
+function run(argv) { return JSON.stringify(lesen(quelle(Application('com.apple.mail')), JSON.parse(argv[0]), new Date(), Date.now, t => console.log('#' + t))); }
