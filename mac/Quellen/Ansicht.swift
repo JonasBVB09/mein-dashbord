@@ -2,7 +2,11 @@ import SwiftUI
 
 struct Ansicht: View {
     @ObservedObject var m: Modell
-    @State private var mail = "", passwort = "", fehler = "", beschaeftigt = false, trennen = false
+    @State private var mail = ""
+    @State private var passwort = ""
+    @State private var fehler = ""
+    @State private var beschaeftigt = false
+    @State private var trennen = false
 
     var body: some View {
         Form {
