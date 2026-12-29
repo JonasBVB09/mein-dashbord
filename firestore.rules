@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // Jeder angemeldete Nutzer kommt nur an seinen eigenen, bereits verschlüsselten Bereich.
+    // Nach dem Anlegen des Kontos wird die Neuanmeldung in Firebase zusätzlich abgeschaltet.
+    function own(uid) { return request.auth != null && request.auth.uid == uid; }
+    match /users/{uid}/meta/key {
+      allow read: if own(uid);
+      allow create: if own(uid) && request.resource.data.keys().hasOnly(['v', 'iv', 'c'])
+        && request.resource.data.c is string && request.resource.data.c.size() < 500;
+      allow update, delete: if false;
+    }
+    match /users/{uid}/d/{id} {
+      allow read, delete: if own(uid);
+      allow create, update: if own(uid) && request.resource.data.keys().hasOnly(['v', 'iv', 'c', 'at'])
+        && request.resource.data.at == request.time
+        && request.resource.data.iv is string && request.resource.data.iv.size() < 40
+        && request.resource.data.c is string && request.resource.data.c.size() < 100000;
+    }
+  }
+}
