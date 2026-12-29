@@ -53,7 +53,7 @@ import ServiceManagement
         if datenEntfernen, let s = speicher {
             do {
                 var weg = Kalender.eintraege([]).mapValues { _ in Optional<[String: Any]>.none }
-                for k in ["mac-mail", "mac-paket", "mac-status"] { weg.updateValue(nil, forKey: k) }
+                for k in ["mac-mail", "mac-paket", "mac-geb", "mac-status"] { weg.updateValue(nil, forKey: k) }
                 try await s.sichern(weg)
             } catch { meldung = "Nicht entfernt: \(error.localizedDescription)"; return }
         }
@@ -87,7 +87,11 @@ import ServiceManagement
         laeuft = true; defer { laeuft = false; if nochmal { nochmal = false; anstossen(1) } }
         var probleme: [String] = []
         do {
-            if kalenderErlaubt { try await s.sichern(Kalender.eintraege(kalender.termine(ohne: ohneKalender))) }
+            if kalenderErlaubt {
+                var k = Kalender.eintraege(kalender.termine(ohne: ohneKalender))
+                k["mac-geb"] = Kalender.geburtstagsEintrag(kalender.geburtstage(ohne: ohneKalender))
+                try await s.sichern(k)
+            }
             let offen = !NSRunningApplication.runningApplications(withBundleIdentifier: MailLeser.app).isEmpty
             if mailNamen.isEmpty { if mailZuletzt != .distantPast { try await s.sichern(MailLeser.umwandeln([:], namen: [:])) } }
             else if sofort || offen || Date().timeIntervalSince(mailZuletzt) > 3500 {
