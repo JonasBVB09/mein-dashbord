@@ -39,6 +39,10 @@ struct Ansicht: View {
                 }
                 if !m.mailProblem.isEmpty { Text(m.mailProblem).foregroundStyle(.orange) }
             }
+            Section("Apple Health (freiwillig)") {
+                Toggle("Schritte und Trainings vom iPhone mitnehmen", isOn: $m.health)
+                if !m.healthInfo.isEmpty { Text(m.healthInfo).foregroundStyle(.secondary) }
+            }
             Section("4. Fertig") {
                 Toggle("Beim Anmelden am Mac automatisch starten", isOn: Binding(get: { m.autostart }, set: { m.autostartSetzen($0) }))
                 HStack {

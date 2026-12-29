@@ -1,4 +1,4 @@
-// Anmeldung und verschlüsseltes Hochladen. Schreibt nur Einträge, deren id mit "mac-" beginnt, und liest nur die Schlüsselhülle.
+// Anmeldung und verschlüsseltes Hochladen. Schreibt nur Einträge mit den Anfängen "mac-", "steps-" und "wo-", löscht nur "mac-" und liest nur die Schlüsselhülle.
 import CryptoKit
 import Foundation
 import Security
@@ -89,7 +89,7 @@ final class Speicher {
     func sichern(_ eintraege: [String: [String: Any]?]) async throws {
         var w: [[String: Any]] = [], neu: [String: Data] = [:]
         for (name, wert) in eintraege {
-            precondition(name.hasPrefix("mac-"))
+            precondition(name.hasPrefix("mac-") || wert != nil && (name.hasPrefix("steps-") || name.hasPrefix("wo-")))
             let o = Krypto.name(name, zugang.schluessel.suffix(32))
             guard let v = wert else {
                 if zuletzt[name] != Data() { w.append(["delete": dok(o)]); neu[name] = Data() }
@@ -106,9 +106,13 @@ final class Speicher {
             neu[name] = probe
         }
         if w.isEmpty { return }
+        for i in stride(from: 0, to: w.count, by: 100) { try await senden(Array(w[i..<min(i + 100, w.count)])) }
+        zuletzt.merge(neu) { $1 }
+    }
+
+    private func senden(_ w: [[String: Any]]) async throws {
         let (rc, j) = try await Self.ruf("\(Self.db)/v1/\(Self.pfad):commit", ["writes": w], bearer: try await ausweis())
         if rc == 401 { bis = .distantPast }
         guard rc == 200 else { throw Fehler.text("Hochladen abgelehnt (\(rc) \((j["error"] as? [String: Any])?["status"] as? String ?? "")).") }
-        zuletzt.merge(neu) { $1 }
     }
 }
