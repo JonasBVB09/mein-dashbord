@@ -1,11 +1,12 @@
 // Prüft Mail- und Paketerkennung mit erfundenen Mails: node mac/test/mail.test.cjs
 const fs = require('fs'), path = require('path'), assert = require('assert'), test = require('node:test');
 const L = f => fs.readFileSync(path.join(__dirname, '../Skripte', f), 'utf8');
-const { lesen, pakete, versand, liefertag, status } = new Function(L('paket.js') + L('mail.js') + ';return{lesen,pakete,versand,liefertag,status}')();
+const { lesen0, blockEinzeln, pakete, versand, liefertag, status } = new Function(L('paket.js') + L('mail.js') + ';return{lesen0:lesen,blockEinzeln,pakete,versand,liefertag,status}')();
+const lesen = (M, e, j, h = blockEinzeln, u) => lesen0(M, e, j, h, u);
 const J = new Date(2026, 11, 29, 14, 0), vor = h => new Date(J - h * 36e5);
 function box(msgs, log) {
   const E = msgs.map(m => ({ id: () => m.id, subject: () => m.s, sender: () => m.f, dateReceived: () => m.t, readStatus: () => !!m.r, allHeaders: () => { log.push('h' + m.id); return m.h || 'Subject: x\n'; }, content: () => { log.push('c' + m.id); return m.c || ''; } }));
-  const M = { at: i => E[i] }; for (const p of ['id', 'subject', 'sender', 'dateReceived', 'readStatus']) M[p] = () => E.map(e => e[p]()); return M;
+  const M = { at: i => E[i], length: E.length }; for (const p of ['id', 'subject', 'sender', 'dateReceived', 'readStatus']) M[p] = () => E.map(e => e[p]()); return M;
 }
 function app(K, log = []) {
   const A = K.map(k => ({ id: () => k.id, name: () => k.name, emailAddresses: () => [k.id + '@example.com'], mailboxes: { byName: n => { if (n !== k.box) throw Error('fehlt'); return B(k); } } }));
@@ -56,3 +57,18 @@ test('Shop und Zusteller werden über die Sendungsnummer ein Paket, Zugestelltes
 test('Lieferdienste und fremde Massenmails sind keine Pakete', () => {
   assert.equal(versand('x@lieferando.de', 'Deine Bestellung ist unterwegs', () => '', J), null); assert.equal(versand('x@example.org', 'Deine Bestellung ist unterwegs', () => '', J, () => true), null);
 });
+
+const viele = n => [{ id: 'A', name: 'Eins', top: 1, m: Array.from({ length: n }, (_, i) => ({ id: i + 1, s: 'Mail ' + i, f: 'x@example.com', t: vor(i) })) }];
+test('volles Postfach: liest nur so weit wie nötig, danach nur noch den Anfang', () => {
+  for (const dreh of [0, 1]) {
+    const k = viele(5000); if (dreh) k[0].m.reverse(); const B = [], h = (a, b, v, z) => { B.push([v, z]); return blockEinzeln(a, b, v, z); };
+    const r = lesen(app(k), { konten: ['A'] }, J, h); assert.equal(r.mails.length, 40); assert.equal(r.mails[0].s, 'Mail 0'); assert.equal(B.length, 16); assert.deepEqual(B[0], dreh ? [4951, 5000] : [1, 50]);
+    B.length = 0; const log = [], r2 = lesen(app(k, log), { konten: ['A'], merk: r.merk }, J, h); assert.equal(B.length, 1); assert.deepEqual(log, []); assert(Object.keys(r2.merk).length > 700);
+  }
+});
+test('Zeitbudget: Teilergebnis, nächster Lauf macht weiter', () => {
+  const k = viele(500); let t = 0; const uhr = () => t, h = (a, b, v, z) => { t += 40e3; return blockEinzeln(a, b, v, z); };
+  const r = lesen(app(k), { konten: ['A'] }, J, h, uhr); assert.equal(r.mails.length, 40); assert(!r.merk['voll:A']); const n = Object.keys(r.merk).length;
+  t = 0; const h2 = (a, b, v, z) => { t += 5e3; return blockEinzeln(a, b, v, z); }, r2 = lesen(app(k), { konten: ['A'], merk: r.merk }, J, h2, uhr); assert(r2.merk['voll:A']); assert(Object.keys(r2.merk).length > n);
+});
+test('Blockabfrage scheitert: einzeln weiter', () => { assert.equal(lesen(app(viele(60)), { konten: ['A'] }, J, () => { throw Error('x'); }).mails.length, 40); });

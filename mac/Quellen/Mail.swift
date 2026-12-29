@@ -21,6 +21,13 @@ enum MailLeser {
         return d.appendingPathComponent("merk.json")
     }
 
+    static var protokollDatei: URL { merkDatei.deletingLastPathComponent().appendingPathComponent("protokoll.txt") }
+
+    // Nur der letzte Lauf, zum Suchen von Fehlern
+    private static func protokoll(_ z: [String]) {
+        try? ([Date().formatted(.iso8601)] + z).joined(separator: "\n").write(to: protokollDatei, atomically: true, encoding: .utf8)
+    }
+
     static func vergessen() { try? FileManager.default.removeItem(at: merkDatei) }
 
     private static func skript(_ ein: [String: Any]) async throws -> [String: Any] {
@@ -37,13 +44,16 @@ enum MailLeser {
                 p.standardOutput = aus; p.standardError = err; p.standardInput = FileHandle.nullDevice
                 do { try p.run() } catch { return k.resume(throwing: error) }
                 let ende = DispatchWorkItem { p.terminate() }
-                DispatchQueue.global().asyncAfter(deadline: .now() + 300, execute: ende)
+                DispatchQueue.global().asyncAfter(deadline: .now() + 240, execute: ende)
                 var fehler = Data(); let g = DispatchGroup()
                 DispatchQueue.global().async(group: g) { fehler = err.fileHandleForReading.readDataToEndOfFile() }
                 let d = aus.fileHandleForReading.readDataToEndOfFile()
                 g.wait(); p.waitUntilExit(); ende.cancel()
+                // Zeilen mit # sind Zeitangaben und Anzahlen aus mail.js, keine Inhalte
+                let zeilen = String(decoding: fehler, as: UTF8.self).split(separator: "\n").map(String.init)
+                protokoll(zeilen.filter { $0.hasPrefix("#") } + ["Ende \(p.terminationStatus)"])
                 if p.terminationStatus == 0, let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] { return k.resume(returning: j) }
-                let t = String(decoding: fehler, as: UTF8.self)
+                let t = zeilen.filter { !$0.hasPrefix("#") }.joined(separator: " ")
                 k.resume(throwing: t.contains("-1743") || t.lowercased().contains("not authorized") ? MailFehler.erlaubnis : MailFehler.skript(p.terminationReason == .uncaughtSignal ? "Zeitüberschreitung." : String(t.suffix(160))))
             }
         }

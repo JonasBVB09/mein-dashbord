@@ -5,6 +5,10 @@ import SwiftUI
     private var modell: Modell!, zeichen: NSStatusItem!, fenster: NSWindow?
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        // Nur eine Kopie laufen lassen, sonst fragen zwei Helfer gleichzeitig Mail ab
+        if let b = Bundle.main.bundleIdentifier, let a = NSRunningApplication.runningApplications(withBundleIdentifier: b).first(where: { $0 != .current }) {
+            a.activate(); exit(0)
+        }
         modell = Modell()
         zeichen = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         zeichen.button?.image = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: "Dashboard-Helfer")
