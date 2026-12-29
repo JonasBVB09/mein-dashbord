@@ -1,4 +1,5 @@
 import { ready, resume, login, logout, problem, account, changePassword, onSignedOut } from './sync.js';
+import podcast,{TYPES as POD} from './podcast.js';
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const ic=n=>`<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`,tile=(c,n)=>`<span class="tile" style="background:var(--${c})">${ic(n)}</span>`;
 const p2=n=>String(n).padStart(2,'0'),iso=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`,day=s=>{const[a,b,c]=s.split('-');return new Date(a,b-1,c)};
@@ -7,21 +8,25 @@ const df=(s,o)=>day(s).toLocaleDateString('de-DE',o),short=s=>df(s,{weekday:'sho
 const nf=(n,x=2)=>Number(n).toLocaleString('de-DE',{maximumFractionDigits:x}),pct=n=>(n>=.05?'+':n<=-.05?'−':'')+Math.abs(n).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
 const num=s=>{const n=parseFloat(String(s).replace(',','.'));return isFinite(n)?n:null},hm=x=>`${p2(Math.floor(x))}:${p2(Math.round(x%1*60))}`;
 const DAYS=['Push','Pull','Beine'];
-const AREAS=[['heute','Heute','house','paper'],['kalender','Kalender','calendar-days','blue'],['gym','Gym','dumbbell','green'],['mails','Mails','mail','lilac'],['pakete','Pakete','package','gold','desk'],['events','Events','ticket','coral','desk'],['mehr','Mehr','ellipsis','paper']];
+const AREAS=[['heute','Heute','house','paper'],['kalender','Kalender','calendar-days','blue'],['gym','Gym','dumbbell','green'],['mails','Mails','mail','lilac'],['pakete','Pakete','package','gold','desk'],['events','Events','ticket','coral','desk'],['podcast','Podcast','mic','teal','desk'],['mehr','Mehr','ellipsis','paper']];
 
 // Beispieldaten für Bereiche, die noch nicht angebunden sind. Index = Wochentag (0 = Sonntag).
 const WEEK=[[[10.5,12,'Brunch','mit der Familie'],[18,19,'Woche planen','']],[[9,10,'Podcast: Themen sammeln',''],[14,15.5,'Bibliothek','']],[[9,9.75,'Einkaufen',''],[11,12,'Podcast planen','mit Tim, Video-Call'],[15,15.75,'Zahnarzt',''],[20,21,'Kochen','bei Max']],[[10,11,'Folge schneiden',''],[13,14,'Mittagessen','mit Lena']],[[9.5,10.5,'Telefonat Studio',''],[19,21,'Spieleabend','']],[[11,12,'Podcast planen','mit Tim'],[16,17,'Friseur',''],[20,22,'Kino','']],[[12,14,'Podcast-Aufnahme','im Studio'],[17,18.5,'Fußball schauen','']]];
 const MAILS=[['Tim','Themen und Ablauf für die nächste Folge','Podcast','09:52'],['Amazon','Dein Paket kommt heute','Gmail','08:30'],['Zahnarztpraxis','Erinnerung an deinen Termin','Gmail','08:05'],['Studio Nord','Mikrofon ist abholbereit','Podcast','Gestern'],['Deutsche Bahn','Deine Buchungsbestätigung','Gmail','Gestern']];
 const PACKS=[['Kopfhörer','Heute, 14 bis 18 Uhr',3],['Trinkflasche','Morgen',2],['Laufschuhe','In 4 Tagen',1]],STEPS=['Bestellt','Versendet','Unterwegs','Zugestellt'];
 
-let sync={},S={},db=null,st='load',view='heute',gday=null,range=125,cal=today(),box='Alle',read=new Set(),form=null,tt;
+let sync={},S={},db=null,st='load',view='heute',sub='',gday=null,range=125,cal=today(),box='Alle',read=new Set(),form=null,tt;
 const list=t=>Object.entries(S).filter(([,v])=>v.t===t).map(([id,v])=>({id,...v})),exs=d=>list('ex').filter(e=>!d||e.day===d).sort((a,b)=>a.ord-b.ord);
 const toast=(t,undo)=>{clearTimeout(tt);$('toast').innerHTML=`<span>${esc(t)}</span>`+(undo?'<button class="btn d" id="undo" style="min-height:38px">Rückgängig</button>':'<i></i>');$('toast').hidden=false;if(undo)$('undo').onclick=()=>{undo();$('toast').hidden=true};tt=setTimeout(()=>$('toast').hidden=true,undo?7000:3500)};
-const q={};
+// Eigene Änderungen haben 3 Sekunden Vorrang, weil der Abgleich kurz noch den alten Stand liefern kann. Danach gilt der Speicher.
+const q={},mine={};let raw={};
+function mix(){S={...raw};for(const[id,w]of Object.entries(mine))if(w.v)S[id]=w.v;else delete S[id]}
+function settle(id,w){if(mine[id]!==w)return;delete mine[id];const old=JSON.stringify(S[id]);mix();if(JSON.stringify(S[id])!==old)render()}
 function save(id,v){ // v === null löscht; ein Schreibvorgang je Dokument zur Zeit
   if(v)S[id]=v;else delete S[id];render();
   if(!db){toast('Nicht gespeichert, der Speicher ist gerade nicht erreichbar');return}
-  q[id]=(q[id]||Promise.resolve()).then(()=>v?db.doc('dash/'+id).set(v):db.doc('dash/'+id).delete()).catch(()=>toast('Speichern hat nicht geklappt, bitte noch einmal versuchen'));
+  const w=mine[id]={v};
+  q[id]=(q[id]||Promise.resolve()).then(()=>v?db.doc('dash/'+id).set(v):db.doc('dash/'+id).delete()).then(()=>setTimeout(settle,3000,id,w)).catch(()=>{settle(id,w);toast('Speichern hat nicht geklappt, bitte noch einmal versuchen')});
 }
 const del=(id,t)=>{const old=S[id];save(id,null);toast(t,()=>save(id,old))};
 
@@ -76,7 +81,9 @@ const evs=()=>list('event').filter(e=>e.date>=today()).sort((a,b)=>a.date<b.date
 const sm=e=>e.sample?' (Beispiel)':'';
 const top_=(t,s,x='')=>`<div class="r sp top"><div><h1>${t}</h1><div class="m" style="margin-top:6px">${s}</div></div>${x}</div>`;
 const total=()=>exs().reduce((a,e)=>a+(e.kg||0),0),lastW=()=>weights().at(-1);
+const pod=podcast({get:id=>S[id],list,save,toast,esc,ic,top_,p2,today,diff,short});
 const V={
+podcast(){return pod.view(sub)},
 heute(){
   const T=today(),h=new Date().getHours()+new Date().getMinutes()/60,g=nextDay(),dn=doneToday(),E=evs(),e=E[0],td=list('todo').sort((a,b)=>a.done-b.done||a.ord-b.ord),unread=MAILS.length-read.size,c=curve();
   let nx=events(T).filter(x=>x.a>h),nt='Als Nächstes';if(!nx.length){nx=events(iso(add(new Date(),1)));nt='Morgen'}
@@ -89,6 +96,7 @@ heute(){
 <div class="card">${head('lilac','mail','Mails',unread+' neu','mails')}${MAILS.slice(0,4).map(mailRow).join('')}</div>
 <div class="card">${head('gold','package','Pakete',PACKS.length+' unterwegs','pakete')}${PACKS.map(packRow).join('')}</div>
 <div class="card solid" style="background:var(--paper)"><div class="r hd">${ic('list-checks')}<h2 class="g">To-dos</h2><button class="ib" data-form="todo" aria-label="To-do hinzufügen">${ic('plus')}</button></div>${td.length?td.map(x=>`<div class="li r ${x.done?'on':''}" style="padding:4px 0"><button class="r g" data-tick="${x.id}" aria-pressed="${!!x.done}" style="min-height:44px"><span class="bx">${x.done?ic('check'):''}</span><b>${esc(x.name)}<span class="s m" style="font-weight:500">${sm(x)}</span></b></button><button class="ib m" data-del="${x.id}" aria-label="${esc(x.name)} löschen" style="margin:0 -10px 0 0">${ic('x')}</button></div>`).join(''):wait()}</div>
+${pod.home()}
 </div><p class="note">Termine, Mails und Pakete sind noch Beispieldaten. Gym, Gewicht, Events und To-dos kannst du schon echt nutzen.</p>`},
 kalender(){
   const mo=add(day(cal),-((day(cal).getDay()+6)%7)),D=[...Array(7)].map((_,i)=>iso(add(mo,i)));
@@ -107,13 +115,13 @@ gym(){
 mails(){const L=MAILS.map((m,i)=>[m,i]).filter(([m])=>box==='Alle'||m[2]===box);return top_('Mails',`${MAILS.length-read.size} neu, Beispieldaten`)+`<div class="chips">${['Alle','Gmail','Podcast'].map(b=>`<button data-box="${b}" aria-pressed="${b===box}">${b}</button>`).join('')}</div><div class="card" style="padding-block:4px">${L.map(([m,i],k)=>mailRow(m,i).replace('class="li" ',k?'class="li" ':'class="li" data-f ')).join('')}</div><p class="note">Antippen markiert eine Mail als gelesen. Angezeigt werden nur Absender und Betreff.</p>`},
 pakete(){return top_('Pakete',PACKS.length+' unterwegs, Beispieldaten')+`<div class="cols">${PACKS.map((p,k)=>`<div class="card ${k?'':'solid'}" style="${k?'':'background:var(--gold)'}"><h2 style="font-size:24px">${p[0]}</h2><div class="m" style="margin:4px 0 18px">${p[1]}</div>${STEPS.map((s,i)=>`<div class="li r ${i<p[2]?'':'m'}"><span class="bx" style="${i<p[2]?`background:${k?'var(--gold)':'var(--dk)'};border-color:transparent`:''}">${i<p[2]?ic('check').replace('class="i"',`class="i" style="color:${k?'var(--dk)':'#fff'}"`):''}</span><b>${s}</b></div>`).join('')}</div>`).join('')}</div>`},
 events(){const E=evs();return top_('Events','Alles, worauf du dich freust',`<button class="btn p" data-form="event" style="--b:var(--coral)">${ic('plus')}Event</button>`)+(E.length?`<div class="cols">${E.map((e,k)=>{const n=diff(today(),e.date);return`<button class="card ${k?'':'solid'}" data-form="event" data-id="${e.id}" style="${k?'':'background:var(--coral)'}"><div class="big" style="font-size:${n>1?76:46}px;${k?'color:var(--coral)':''}">${n>1?n:inD(n)}</div><div style="font-size:20px;font-weight:700;margin-top:10px">${n>1?'Tage bis ':''}${esc(e.name)}</div><div class="m">${short(e.date)}${sm(e)}</div></button>`}).join('')}</div>`:wait())},
-mehr(){return top_('Mehr','Weitere Bereiche')+[['pakete','Pakete','package','gold',PACKS.length+' unterwegs'],['events','Events','ticket','coral',evs().length+' geplant']].map(a=>`<button class="card solid r" data-go="${a[0]}" style="background:var(--${a[3]});min-height:92px">${ic(a[2])}<span class="g"><b style="font-size:22px">${a[1]}</b><br>${a[4]}</span>${ic('chevron-right')}</button>`).join('')+`<div class="card"><h2>Konto und Sicherung</h2><div class="li" style="margin-top:12px">${st==='ok'?(sync.pending?(navigator.onLine?'Wird gerade abgeglichen …':'Änderungen warten auf Internet.'):sync.fromCache?'Offline, du siehst den letzten Stand.':'Alles abgeglichen.'):'Kein Abgleich.'}</div><button class="li" data-form="profil">Name: <b>${esc(S.profil?.name)||'eintragen'}</b></button><button class="li" data-export>Sicherung als Datei speichern<br><span class="m s">Die Datei ist nicht verschlüsselt. Bewahre sie sicher auf.</span></button><label class="li" style="margin:0;font-size:16px;color:inherit;cursor:pointer">Sicherung einlesen<input id="imp" type="file" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0"></label><button class="li" data-form="pw">Passwort ändern</button><button class="li" data-out style="color:var(--coral);font-weight:650">Auf diesem Gerät abmelden</button></div>`}};
+mehr(){return top_('Mehr','Weitere Bereiche')+[['pakete','Pakete','package','gold',PACKS.length+' unterwegs'],['events','Events','ticket','coral',evs().length+' geplant'],['podcast','Podcast','mic','teal',pod.summary()]].map(a=>`<button class="card solid r" data-go="${a[0]}" style="background:var(--${a[3]});min-height:92px">${ic(a[2])}<span class="g"><b style="font-size:22px">${a[1]}</b><br>${a[4]}</span>${ic('chevron-right')}</button>`).join('')+`<div class="card"><h2>Konto und Sicherung</h2><div class="li" style="margin-top:12px">${st==='ok'?(sync.pending?(navigator.onLine?'Wird gerade abgeglichen …':'Änderungen warten auf Internet.'):sync.fromCache?'Offline, du siehst den letzten Stand.':'Alles abgeglichen.'):'Kein Abgleich.'}</div><button class="li" data-form="profil">Name: <b>${esc(S.profil?.name)||'eintragen'}</b></button><button class="li" data-export>Sicherung als Datei speichern<br><span class="m s">Die Datei ist nicht verschlüsselt. Bewahre sie sicher auf.</span></button><label class="li" style="margin:0;font-size:16px;color:inherit;cursor:pointer">Sicherung einlesen<input id="imp" type="file" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0"></label><button class="li" data-form="pw">Passwort ändern</button><button class="li" data-out style="color:var(--coral);font-weight:650">Auf diesem Gerät abmelden</button></div>`}};
 
 function render(){
-  const act=view==='pakete'||view==='events'?'mehr':view;
+  const act=AREAS.find(a=>a[0]===view)?.[4]?'mehr':view;
   $('n').innerHTML=AREAS.map(([k,n,i,c,x])=>`<button class="${x||''}" data-go="${k}" style="--c:var(--${c})" ${k===view||k===act&&k==='mehr'&&matchMedia('(max-width:899px)').matches?'aria-current="page"':''}>${ic(i)}${n}</button>`).join('');
   ro.disconnect();$('v').innerHTML=V[view]();document.querySelectorAll('.chart').forEach(e=>{draw(e);ro.observe(e)})}
-function go(v){view=V[v]?v:'heute';gday=null;render();$('m').scrollTop=0}
+function go(v){[v,sub='']=v.split('/');view=V[v]?v:'heute';gday=null;render();$('m').scrollTop=0}
 const route=()=>db&&go(location.hash.slice(1)||'heute');addEventListener('hashchange',route);
 
 // Eingabefenster
@@ -153,6 +161,7 @@ document.addEventListener('click',ev=>{
   if(ev.target===$('d'))return close();
   const b=ev.target.closest('button');if(!b)return;const a=b.dataset;
   if(a.go){if(location.hash.slice(1)===a.go)go(a.go);else location.hash=a.go}
+  else if(a.pod)pod.click(a);
   else if(a.form)open({k:a.form,id:a.id,day:a.new});
   else if('close'in a)close();
   else if('export'in a){const u=URL.createObjectURL(new Blob([JSON.stringify({format:'dashboard-v1',items:S},null,1)],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download=`dashboard-sicherung-${today()}.json`;l.click();setTimeout(()=>URL.revokeObjectURL(u),5000)}
@@ -174,7 +183,7 @@ setInterval(()=>{if(!form&&!document.hidden&&(view==='heute'||view==='kalender')
 document.addEventListener('change',async ev=>{
   if(ev.target.id!=='imp')return;const file=ev.target.files[0];if(!file)return;
   try{const j=JSON.parse(await file.text());if(j.format!=='dashboard-v1')throw 0;
-    const L=Object.entries(j.items).filter(([id,v])=>/^(ex|log|kg|todo|event|done|profil)(-[\w-]+)?$/.test(id)&&v&&typeof v==='object'&&v.t===id.split('-')[0]);
+    const L=Object.entries(j.items).filter(([id,v])=>new RegExp(`^(ex|log|kg|todo|event|done|profil|${POD.join('|')})(-[\\w-]+)?$`).test(id)&&v&&typeof v==='object'&&v.t===id.split('-')[0]);
     for(const[id,v]of L){S[id]=v;await db.doc('dash/'+id).set(v)}render();toast(L.length+' Einträge eingelesen')}
   catch{toast('Diese Datei ist keine Dashboard-Sicherung')}});
 
@@ -187,6 +196,6 @@ function gate(create,msg=''){
   $('lo').onsubmit=async ev=>{ev.preventDefault();const b=ev.submitter||$('lo').querySelector('.p');$('le').textContent='';b.disabled=true;b.textContent='Einen Moment …';
     try{const x=await login($('em').value,$('pw').value,create);begin(x)}catch(e){$('le').textContent=problem(e);b.disabled=false;b.textContent=create?'Konto anlegen':'Anmelden'}}}
 function begin(x){db=x;onSignedOut(()=>location.reload());$('app').className='';route();
-  db.collection('dash').onSnapshot(s=>{sync=s.metadata;if(sync.fromCache&&!s.docs.length&&st==='load')return;S=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));st='ok';render()},()=>{if(st==='load')st='off';render();toast('Speichern oder Laden wurde vom Speicher abgelehnt')})}
+  db.collection('dash').onSnapshot(s=>{sync=s.metadata;if(sync.fromCache&&!s.docs.length&&st==='load')return;raw=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));mix();st='ok';render()},()=>{if(st==='load')st='off';render();toast('Speichern oder Laden wurde vom Speicher abgelehnt')})}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 const x0=await resume().catch(()=>null);x0?begin(x0):gate(false);
