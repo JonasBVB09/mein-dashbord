@@ -69,3 +69,5 @@ dialog{margin:auto auto 0;width:100%;max-width:560px;border-radius:32px 32px 0 0
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:up .22s ease-out}@keyframes up{from{transform:translateY(30px);opacity:0}}}
 .gate{max-width:420px;margin:auto;width:100%;padding:24px 0}.gate form{margin-top:10px}
 #app.out nav{display:none}
+svg.ar{width:.8em;height:.8em;stroke-width:3}.gain{gap:4px;font-weight:650}.gain.up{color:var(--green)}.solid .gain.up{color:#2f6500}.duo{display:grid;gap:22px}.past{max-height:240px;overflow-y:auto;margin-top:6px}.past .li{padding:8px 0;min-height:52px}.past .ib{margin:-8px 0}
+@media(max-width:899px){.duo{grid-template-columns:1fr 1fr;gap:14px}.duo .big{font-size:32px!important}}

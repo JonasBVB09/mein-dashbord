@@ -26,7 +26,8 @@ function save(id,v){ // v === null löscht; ein Schreibvorgang je Dokument zur Z
 const del=(id,t)=>{const old=S[id];save(id,null);toast(t,()=>save(id,old))};
 
 // Formkurve: Summe aller Trainingsgewichte und Körpergewicht, jeweils in Prozent seit Beginn des Zeitraums
-function hist(e){const h={[e.since]:e.start};for(const l of list('log'))if(l.ex===e.id)h[l.date]=l.kg;return Object.entries(h).sort((a,b)=>a[0]<b[0]?-1:1)}
+// Eine Änderung noch am ersten Tag zählt als Fortschritt, der Startwert rückt dann auf den Tag davor
+function hist(e){const L=list('log').filter(l=>l.ex===e.id),h={};h[L.some(l=>l.date===e.since&&l.kg!==e.start)?iso(add(day(e.since),-1)):e.since]=e.start;for(const l of L)h[l.date]=l.kg;return Object.entries(h).sort((a,b)=>a[0]<b[0]?-1:1)}
 const at=(h,d)=>{let v=h[0][1];for(const[x,k]of h)if(x<=d)v=k;return v};
 const mid=(h,d)=>{const i=h.findIndex(x=>x[0]>=d);if(i<0)return h.at(-1)[1];if(i===0||h[i][0]===d)return h[i][1];const[a,b]=[h[i-1],h[i]];return a[1]+(b[1]-a[1])*diff(a[0],d)/diff(a[0],b[0])};
 const weights=()=>list('kg').map(w=>[w.date,w.kg]).sort((a,b)=>a[0]<b[0]?-1:1);
@@ -37,8 +38,22 @@ function curve(){
   const sum=d=>E.reduce((a,h)=>a+at(h,d),0),rel=(f,i=0)=>{const z=f(D[i]);return D.map((d,j)=>j<i?null:z?(f(d)/z-1)*100:0)};
   // Kraft beginnt erst am Tag des ersten Trainingseintrags, davor gibt es keine Werte
   const k0=E.length?D.findIndex(d=>d>=E.map(h=>h[0][0]).sort()[0]):0,w0=W.length?D.findIndex(d=>d>=W[0][0]):0,B=W.length?rel(d=>mid(W,d),w0):null,K=E.length?rel(sum,k0):null,n=D.length-1;
-  return{D,K,B,k0,w0,grow:K&&k0<n?(B&&w0<=k0?((sum(D[n])/sum(D[k0]))/(mid(W,D[n])/mid(W,D[k0]))-1)*100:K[n]):null,both:B&&w0<=k0}
+  const Ka=K&&D.map((d,i)=>i<k0?null:sum(d)),Ba=B&&D.map((d,i)=>i<w0?null:mid(W,d));
+  return{D,K,B,k0,w0,Ka,Ba,dK:K&&k0<n?Ka[n]-Ka[k0]:null,dB:B&&w0<n?Ba[n]-Ba[w0]:null,grow:K&&k0<n?(B&&w0<=k0?((sum(D[n])/sum(D[k0]))/(mid(W,D[n])/mid(W,D[k0]))-1)*100:K[n]):null,both:B&&w0<=k0}
 }
+const r1=n=>Math.round(n*10)/10,kgd=n=>n==null||!r1(n)?'':` ${n>0?'+':'−'}${nf(Math.abs(n),1)} kg`;
+const arr=n=>`<svg class="i ar" viewBox="0 0 24 24" role="img" aria-label="${n>0?'gestiegen um':'gesunken um'}"><path d="${n>0?'M12 20V4M5 11l7-7 7 7':'M12 4v16M5 13l7 7 7-7'}"/></svg>`;
+const stat=(l,d,from,now)=>`<div><b>${l}</b><div class="big r" style="font-size:46px;gap:6px;margin:6px 0 5px">${d!=null&&r1(d)?arr(d)+nf(Math.abs(d),1)+' kg':now}</div><div class="s" style="font-weight:600">${d!=null&&r1(d)?`jetzt ${now}, seit ${df(from,{day:'numeric',month:'long'})}`:d!=null?'unverändert seit '+df(from,{day:'numeric',month:'long'}):now==='Offen'?'Noch nichts eingetragen':'Der Verlauf startet mit deiner nächsten Änderung'}</div></div>`;
+// Verlauf im Eingabefenster: kleine Kurve und alle Änderungen, neueste zuerst. P = [[Datum, kg, id zum Löschen]]
+function past(P){
+  if(P.length<2)return'<p class="m s" style="margin-top:20px">Der Verlauf erscheint hier, sobald sich das Gewicht zum ersten Mal ändert.</p>';
+  const v=P.map(p=>p[1]),lo=Math.min(...v),hi=Math.max(...v),n=diff(P[0][0],P.at(-1)[0])||1,X=p=>8+diff(P[0][0],p[0])*324/n,Y=p=>hi===lo?35:62-(p[1]-lo)*54/(hi-lo),z=P.at(-1),d=z[1]-v[0];
+  return`<div class="r sp" style="margin-top:24px"><b>Verlauf</b><span class="r nw" style="gap:4px;font-weight:700">${r1(d)?arr(d)+nf(Math.abs(d))+' kg':'unverändert'}</span></div><svg viewBox="0 0 340 70" style="display:block;width:100%;margin-top:8px;overflow:visible" aria-hidden="true"><polyline points="${P.map(p=>X(p)+','+Y(p)).join(' ')}" fill="none" stroke="var(--green)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(z)}" cy="${Y(z)}" r="5" fill="var(--green)"/></svg><div class="past">${P.map((p,i)=>`<div class="li r"><span class="g m s">${df(p[0],{day:'numeric',month:'short',year:'numeric'})}</span><b class="nw">${i&&p[1]!==v[i-1]?nf(v[i-1])+' → ':''}${nf(p[1])} kg</b>${p[2]?`<button type="button" class="ib m" data-past="${p[2]}" aria-label="${nf(p[1])} kg vom ${df(p[0],{day:'numeric',month:'long'})} löschen">${ic('x')}</button>`:'<span style="width:34px"></span>'}</div>`).reverse().join('')}</div>`}
+const pastOf=f=>f.k==='kg'?past(weights().map(([d,k])=>[d,k,'kg-'+d])):f.k==='ex'&&S[f.id]?.start!=null?past(hist({id:f.id,...S[f.id]}).map(([d,k])=>[d,k,S[`log-${f.id}-${d}`]&&`log-${f.id}-${d}`])):'';
+function delPast(id){
+  const f=form,l=S[id],e=l.t==='log'&&S[l.ex];close();save(id,null);
+  if(e){const kg=hist({id:l.ex,...e}).at(-1)[1];if(kg!==e.kg)save(l.ex,{...e,kg})}
+  toast('Eintrag gelöscht',()=>{save(id,l);if(e)save(l.ex,e)})}
 function draw(el){
   const c=curve(),w=el.clientWidth,h=el.clientHeight,l=50,rr=10,t=30,b=26;if(!w)return;
   const V=[...(c.K||[]),...(c.B||[]),0].filter(v=>v!=null);let lo=Math.min(...V),hi=Math.max(...V,lo+2);const step=[1,2,5,10,20,50,100].find(s=>(hi-lo)/s<=4)||200;lo=Math.floor(lo/step)*step;const bl=c.B?.at(-1),fall=c.B&&bl<Math.max(...c.B)-.3&&!(c.K&&c.K.at(-1)<bl);if(fall&&(bl-lo)*(h-t-b)/(hi-lo)<30)lo-=step;
@@ -49,12 +64,12 @@ function draw(el){
   if(c.K)o+=`<polyline points="${P(c.K)}" fill="none" stroke="#17181b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
   const e=c.D.length-1,dot=v=>`<circle cx="${X(e)}" cy="${Y(v)}" r="6" stroke="#86c94a" stroke-width="2"/>`,tx=(s,y)=>`<text x="${X(e)}" y="${y}" text-anchor="end" font-weight="750">${s}</text>`;
   const kUp=!c.B||!c.K||c.K[e]>=c.B[e],near=c.K&&c.B&&Math.abs(Y(c.K[e])-Y(c.B[e]))<40;
-  if(c.B)o+=dot(c.B[e])+tx('Körpergewicht',Y(c.B[e])+(fall||near&&kUp?24:-13));if(c.K)o+=dot(c.K[e])+tx('Kraft',Y(c.K[e])+(near&&!kUp?22:-13));
+  if(c.B)o+=dot(c.B[e])+tx('Körpergewicht'+kgd(c.dB),Y(c.B[e])+(fall||near&&kUp?24:-13));if(c.K)o+=dot(c.K[e])+tx('Kraft'+kgd(c.dK),Y(c.K[e])+(near&&!kUp?22:-13));
   const dl=s=>df(s,{day:'numeric',month:'short'});o+=`<text x="${l}" y="${h-4}" opacity=".8">${dl(c.D[0])}</text><text x="${w-rr}" y="${h-4}" text-anchor="end" opacity=".8">Heute</text>`;
   el.innerHTML=`<svg style="font:600 14px Figtree,sans-serif" fill="#17181b" role="img" aria-label="${c.demo?'Beispielverlauf der':''} Formkurve">${o}<g></g></svg>`;
   const G=el.querySelector('g');
   el.onpointermove=ev=>{const x=ev.clientX-el.getBoundingClientRect().left;let i=0;c.D.forEach((_,j)=>{if(Math.abs(X(j)-x)<Math.abs(X(i)-x))i=j});
-    const s=[dl(c.D[i]),c.K?.[i]!=null&&`Kraft ${pct(c.K[i])}`,c.B?.[i]!=null&&`Gewicht ${pct(c.B[i])}`].filter(Boolean).join(', '),bw=s.length*7.2+20,bx=Math.max(0,Math.min(w-bw,X(i)-bw/2));
+    const s=[dl(c.D[i]),c.K?.[i]!=null&&`Kraft ${c.Ka?nf(c.Ka[i],1)+' kg':pct(c.K[i])}`,c.B?.[i]!=null&&`Gewicht ${c.Ba?nf(c.Ba[i],1)+' kg':pct(c.B[i])}`].filter(Boolean).join(', '),bw=s.length*7.2+20,bx=Math.max(0,Math.min(w-bw,X(i)-bw/2));
     G.innerHTML=`<path d="M${X(i)} ${t-4}V${h-b}" stroke="#17181b" stroke-width="1.5"/><rect x="${bx}" y="-4" width="${bw}" height="28" rx="9"/><text x="${bx+bw/2}" y="15" text-anchor="middle" fill="#fff">${s}</text>`};
   el.onpointerleave=()=>G.innerHTML='';
 }
@@ -76,6 +91,7 @@ const evs=()=>list('event').filter(e=>e.date>=today()).sort((a,b)=>a.date<b.date
 const sm=e=>e.sample?' (Beispiel)':'';
 const top_=(t,s,x='')=>`<div class="r sp top"><div><h1>${t}</h1><div class="m" style="margin-top:6px">${s}</div></div>${x}</div>`;
 const total=()=>exs().reduce((a,e)=>a+(e.kg||0),0),lastW=()=>weights().at(-1);
+const gain=x=>{if(x.kg==null||x.start==null)return'';const h=hist(x),d=h.at(-1)[1]-h[0][1];return r1(d)?`<span class="s no r gain ${d>0?'up':'m'}">${arr(d)}${nf(Math.abs(d))} kg seit ${df(h[0][0],{day:'numeric',month:'long'})}</span>`:''};
 const V={
 heute(){
   const T=today(),h=new Date().getHours()+new Date().getMinutes()/60,g=nextDay(),dn=doneToday(),E=evs(),e=E[0],td=list('todo').sort((a,b)=>a.done-b.done||a.ord-b.ord),unread=MAILS.length-read.size,c=curve();
@@ -96,13 +112,12 @@ kalender(){
   +`<div class="wk">${D.map(d=>`<div><button class="wd ${d===today()?'t':''}" data-day="${d}" aria-pressed="${d===cal}"><span class="m s">${df(d,{weekday:'short'})}</span><b>${day(d).getDate()}</b></button>${line(d,50)}</div>`).join('')}</div><div class="card only"><div class="r hd"><h2>${df(cal,{weekday:'long',day:'numeric',month:'long'})}</h2></div>${line(cal,50)}</div>`},
 gym(){
   const n=nextDay(),dn=doneToday(),sel=gday||n,c=curve(),w=lastW(),t=total(),_=0;
-  const W=weights(),lost=W.length>1?w[1]-W[0][1]:null,rel=c.demo?null:c.grow;
-  const H=rel!=null?[pct(rel),c.both?'Kraft im Verhältnis zu deinem Körpergewicht':'Kraft im gewählten Zeitraum']:lost!=null?[(lost>0?'+':lost<0?'−':'')+nf(Math.abs(lost),1)+' kg','Körpergewicht seit '+df(W[0][0],{month:'long'})]:[t?nf(t)+' kg':'–','Trainingsgewicht über alle Übungen zusammen'];
+  const rel=c.demo||!c.both||c.grow==null||!r1(c.grow)?null:c.grow;
   return top_('Gym',dn?`${n} ist für heute erledigt`:`Als Nächstes ist ${n} dran`,`<button class="btn p" data-form="kg">${ic('weight')}<span>Gewicht<span class="nomob"> eintragen</span></span></button>`)
-  +`<div class="card solid form" style="background:var(--green)"><div style="display:flex;flex-direction:column;gap:18px"><h2 style="font-size:22px">Formkurve</h2><div><div class="big" style="font-size:clamp(52px,6vw,76px)">${H[0]}</div><div style="font-size:17px;font-weight:650;margin-top:8px">${H[1]}</div></div><div class="r" style="margin-top:auto;gap:30px"><div><div class="nw" style="font-size:28px;font-weight:770;letter-spacing:-.03em">${w?nf(w[1],1)+' kg':'Offen'}</div><div class="s" style="font-weight:600">${w?'zuletzt gewogen':'Körpergewicht'}</div></div>${rel!=null||lost!=null?`<div><div class="nw" style="font-size:28px;font-weight:770;letter-spacing:-.03em">${nf(t)} kg</div><div class="s" style="font-weight:600">alle Übungen</div></div>`:''}</div></div>
+  +`<div class="card solid form" style="background:var(--green)"><div style="display:flex;flex-direction:column;gap:18px"><h2 style="font-size:22px">Formkurve</h2><div class="duo">${stat('Körpergewicht',c.dB,c.D[c.w0||0],w?nf(w[1],1)+' kg':'Offen')}${stat('Kraft, alle Übungen',c.dK,c.D[c.k0||0],t?nf(t)+' kg':'Offen')}</div>${rel!=null?`<p style="margin-top:auto;font-weight:650">Im Verhältnis zu deinem Körpergewicht bist du ${nf(Math.abs(rel),1)} % ${rel>0?'stärker':'schwächer'}.</p>`:''}</div>
 <div><div class="r sp" style="flex-wrap:wrap;min-height:36px">${c.demo?'<span class="pill">Beispielverlauf</span><span class="s" style="font-weight:600">Deine echte Kurve startet mit dem ersten neuen Eintrag an einem anderen Tag.</span>':`<span class="s" style="font-weight:600">Veränderung in Prozent</span><div class="chips">${[[28,'4 Wochen'],[125,'4 Monate'],[365,'1 Jahr']].map(([d,l])=>`<button data-range="${d}" aria-pressed="${d===range}">${l}</button>`).join('')}</div>`}</div><div class="chart" style="margin-top:12px"></div><p class="s m" style="margin-top:6px">Kraft ist die Summe der Gewichte aus allen Übungen in deinem Plan.${!c.demo&&c.K&&c.k0===c.D.length-1?' Sie wird ab heute aufgezeichnet.':''}</p></div></div>
 <div class="only card chips" style="padding:5px" id="seg">${DAYS.map(d=>`<button class="g" data-gday="${d}" aria-pressed="${d===sel}" style="text-align:center">${d}</button>`).join('')}</div>
-<div class="three">${DAYS.map(d=>{const L=exs(d),on=d===n;return`<div class="card ${on?'solid':''} ${d===sel?'sel':''}" style="${on?'background:var(--paper)':''}"><div class="r sp hd"><span style="font-size:26px;font-weight:750;letter-spacing:-.02em">${d}</span>${on?`<button class="btn p" data-done="${d}" style="min-height:40px">${dn?ic('check')+'Erledigt':'Training fertig'}</button>`:''}</div>${L.length?L.map(x=>`<button class="li ex" data-form="ex" data-id="${x.id}"><b>${esc(x.name)}</b><span class="m s">${x.sets&&x.reps?`${esc(x.sets)} × ${esc(x.reps)}`:x.sets?esc(x.sets)+' Sätze':'Sätze offen'}</span><b class="k">${x.kg==null?'– ':nf(x.kg)} kg</b>${x.note?`<span class="m s no">${esc(x.note)}</span>`:''}</button>`).join(''):wait()}<button class="li r m" data-form="ex" data-new="${d}" style="display:flex;min-height:50px;font-weight:650">${ic('plus')}Übung hinzufügen</button></div>`}).join('')}</div>
+<div class="three">${DAYS.map(d=>{const L=exs(d),on=d===n;return`<div class="card ${on?'solid':''} ${d===sel?'sel':''}" style="${on?'background:var(--paper)':''}"><div class="r sp hd"><span style="font-size:26px;font-weight:750;letter-spacing:-.02em">${d}</span>${on?`<button class="btn p" data-done="${d}" style="min-height:40px">${dn?ic('check')+'Erledigt':'Training fertig'}</button>`:''}</div>${L.length?L.map(x=>`<button class="li ex" data-form="ex" data-id="${x.id}"><b>${esc(x.name)}</b><span class="m s">${x.sets&&x.reps?`${esc(x.sets)} × ${esc(x.reps)}`:x.sets?esc(x.sets)+' Sätze':'Sätze offen'}</span><b class="k">${x.kg==null?'– ':nf(x.kg)} kg</b>${x.note?`<span class="m s no">${esc(x.note)}</span>`:''}${gain(x)}</button>`).join(''):wait()}<button class="li r m" data-form="ex" data-new="${d}" style="display:flex;min-height:50px;font-weight:650">${ic('plus')}Übung hinzufügen</button></div>`}).join('')}</div>
 <p class="note">Tippe auf eine Übung, um Gewicht, Sätze und Wiederholungen zu ändern.</p>`},
 mails(){const L=MAILS.map((m,i)=>[m,i]).filter(([m])=>box==='Alle'||m[2]===box);return top_('Mails',`${MAILS.length-read.size} neu, Beispieldaten`)+`<div class="chips">${['Alle','Gmail','Podcast'].map(b=>`<button data-box="${b}" aria-pressed="${b===box}">${b}</button>`).join('')}</div><div class="card" style="padding-block:4px">${L.map(([m,i],k)=>mailRow(m,i).replace('class="li" ',k?'class="li" ':'class="li" data-f ')).join('')}</div><p class="note">Antippen markiert eine Mail als gelesen. Angezeigt werden nur Absender und Betreff.</p>`},
 pakete(){return top_('Pakete',PACKS.length+' unterwegs, Beispieldaten')+`<div class="cols">${PACKS.map((p,k)=>`<div class="card ${k?'':'solid'}" style="${k?'':'background:var(--gold)'}"><h2 style="font-size:24px">${p[0]}</h2><div class="m" style="margin:4px 0 18px">${p[1]}</div>${STEPS.map((s,i)=>`<div class="li r ${i<p[2]?'':'m'}"><span class="bx" style="${i<p[2]?`background:${k?'var(--gold)':'var(--dk)'};border-color:transparent`:''}">${i<p[2]?ic('check').replace('class="i"',`class="i" style="color:${k?'var(--dk)':'#fff'}"`):''}</span><b>${s}</b></div>`).join('')}</div>`).join('')}</div>`},
@@ -126,7 +141,7 @@ function open(f,vals){
   ex:()=>step(o&&o.kg,2.5)+`<div class="two">${fld('sets','Sätze',o?.sets,'placeholder="offen"')}${fld('reps','Wiederholungen',o?.reps,'placeholder="offen"')}</div>`+fld('name','Übung',o?.name)+fld('note','Notiz',o?.note),
   pw:()=>`<input type="email" autocomplete="username" value="${esc(account())}" readonly tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0;pointer-events:none">`+[['old','Bisheriges Passwort','current-password'],['new','Neues Passwort','new-password'],['rep','Neues Passwort wiederholen','new-password']].map(([i,l,a])=>`<label for="f-${i}">${l}<input id="f-${i}" type="password" autocomplete="${a}"></label>`).join('')+'<p class="m s" style="margin-top:12px">Mindestens 14 Zeichen. Speichere es in Apple Passwörter, ohne Passwort kann niemand deine Daten wiederherstellen. Andere Geräte musst du danach neu anmelden.</p>',
   todo:()=>fld('name','Was steht an?',''),profil:()=>fld('name','Name',S.profil?.name),event:()=>fld('name','Name',o?.name)+fld('date','Datum',o?.date||'',`type="date" min="${today()}"`)}[f.k]();
-  $('d').innerHTML=`<form id="fo" novalidate><div class="r sp"><h2>${T}</h2><button type="button" class="ib" data-close aria-label="Schließen" style="margin:0 -10px 0 0">${ic('x')}</button></div>${B}<p id="er" role="alert" style="color:var(--coral);font-weight:650;margin-top:12px;min-height:22px"></p><div class="r" style="margin-top:6px">${o?`<button type="button" class="btn" data-rm>Löschen</button>`:''}<button class="btn p g" style="min-height:54px;font-size:17px;--b:var(--${f.k==='event'?'coral':f.k==='todo'?'paper':'green'})">Speichern</button></div></form>`;
+  $('d').innerHTML=`<form id="fo" novalidate><div class="r sp"><h2>${T}</h2><button type="button" class="ib" data-close aria-label="Schließen" style="margin:0 -10px 0 0">${ic('x')}</button></div>${B}<p id="er" role="alert" style="color:var(--coral);font-weight:650;margin-top:12px;min-height:22px"></p><div class="r" style="margin-top:6px">${o?`<button type="button" class="btn" data-rm>Löschen</button>`:''}<button class="btn p g" style="min-height:54px;font-size:17px;--b:var(--${f.k==='event'?'coral':f.k==='todo'?'paper':'green'})">Speichern</button></div>${pastOf(f)}</form>`;
   if(vals)for(const[i,v]of Object.entries(vals))if($(i))$(i).value=v;
   $('d').showModal();if(f.k==='todo'||f.k==='event'&&!o||f.k==='ex'&&!o)$('f-name').focus();else if(f.k==='kg'&&!w)$('f-kg').focus();else document.activeElement?.blur()}
 const close=()=>{form=null;$('d').close()};$('d').addEventListener('close',()=>form=null);
@@ -157,6 +172,7 @@ document.addEventListener('click',ev=>{
   else if('close'in a)close();
   else if('export'in a){const u=URL.createObjectURL(new Blob([JSON.stringify({format:'dashboard-v1',items:S},null,1)],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download=`dashboard-sicherung-${today()}.json`;l.click();setTimeout(()=>URL.revokeObjectURL(u),5000)}
   else if('out'in a){if(sync.pending)toast('Es warten noch Änderungen auf Internet. Melde dich später ab.');else logout()}
+  else if(a.past)delPast(a.past);
   else if('rm'in a){const id=form.id;close();del(id,'Gelöscht')}
   else if(a.by){const i=$('f-kg'),n=num(i.value);if(n==null)return i.focus();i.value=nf(Math.max(0,Math.round((n+ +a.by)*100)/100))}
   else if(a.tick){const o=S[a.tick];save(a.tick,{...o,done:!o.done})}
