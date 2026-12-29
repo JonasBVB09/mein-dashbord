@@ -18,11 +18,15 @@ const PACKS=[['Kopfhörer','Heute, 14 bis 18 Uhr',3],['Trinkflasche','Morgen',2]
 let sync={},S={},db=null,st='load',view='heute',sub='',gday=null,range=125,cal=today(),box='Alle',read=new Set(),form=null,tt;
 const list=t=>Object.entries(S).filter(([,v])=>v.t===t).map(([id,v])=>({id,...v})),exs=d=>list('ex').filter(e=>!d||e.day===d).sort((a,b)=>a.ord-b.ord);
 const toast=(t,undo)=>{clearTimeout(tt);$('toast').innerHTML=`<span>${esc(t)}</span>`+(undo?'<button class="btn d" id="undo" style="min-height:38px">Rückgängig</button>':'<i></i>');$('toast').hidden=false;if(undo)$('undo').onclick=()=>{undo();$('toast').hidden=true};tt=setTimeout(()=>$('toast').hidden=true,undo?7000:3500)};
-const q={};
+// Eigene Änderungen haben 3 Sekunden Vorrang, weil der Abgleich kurz noch den alten Stand liefern kann. Danach gilt der Speicher.
+const q={},mine={};let raw={};
+function mix(){S={...raw};for(const[id,w]of Object.entries(mine))if(w.v)S[id]=w.v;else delete S[id]}
+function settle(id,w){if(mine[id]!==w)return;delete mine[id];const old=JSON.stringify(S[id]);mix();if(JSON.stringify(S[id])!==old)render()}
 function save(id,v){ // v === null löscht; ein Schreibvorgang je Dokument zur Zeit
   if(v)S[id]=v;else delete S[id];render();
   if(!db){toast('Nicht gespeichert, der Speicher ist gerade nicht erreichbar');return}
-  q[id]=(q[id]||Promise.resolve()).then(()=>v?db.doc('dash/'+id).set(v):db.doc('dash/'+id).delete()).catch(()=>toast('Speichern hat nicht geklappt, bitte noch einmal versuchen'));
+  const w=mine[id]={v};
+  q[id]=(q[id]||Promise.resolve()).then(()=>v?db.doc('dash/'+id).set(v):db.doc('dash/'+id).delete()).then(()=>setTimeout(settle,3000,id,w)).catch(()=>{settle(id,w);toast('Speichern hat nicht geklappt, bitte noch einmal versuchen')});
 }
 const del=(id,t)=>{const old=S[id];save(id,null);toast(t,()=>save(id,old))};
 
@@ -192,6 +196,6 @@ function gate(create,msg=''){
   $('lo').onsubmit=async ev=>{ev.preventDefault();const b=ev.submitter||$('lo').querySelector('.p');$('le').textContent='';b.disabled=true;b.textContent='Einen Moment …';
     try{const x=await login($('em').value,$('pw').value,create);begin(x)}catch(e){$('le').textContent=problem(e);b.disabled=false;b.textContent=create?'Konto anlegen':'Anmelden'}}}
 function begin(x){db=x;onSignedOut(()=>location.reload());$('app').className='';route();
-  db.collection('dash').onSnapshot(s=>{sync=s.metadata;if(sync.fromCache&&!s.docs.length&&st==='load')return;S=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));st='ok';render()},()=>{if(st==='load')st='off';render();toast('Speichern oder Laden wurde vom Speicher abgelehnt')})}
+  db.collection('dash').onSnapshot(s=>{sync=s.metadata;if(sync.fromCache&&!s.docs.length&&st==='load')return;raw=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));mix();st='ok';render()},()=>{if(st==='load')st='off';render();toast('Speichern oder Laden wurde vom Speicher abgelehnt')})}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 const x0=await resume().catch(()=>null);x0?begin(x0):gate(false);
