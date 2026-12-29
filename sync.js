@@ -3,10 +3,13 @@
 //   Passwort + E-Mail --PBKDF2--> Hauptschlüssel --HKDF--> Anmeldekennwort (geht an Firebase)
 //                                                --HKDF--> Hüllschlüssel   (verlässt das Gerät nie)
 //   Der Hüllschlüssel öffnet zwei zufällige Datenschlüssel, die verschlüsselt bei Firebase liegen.
+//   Passwort ändern: Die Datenschlüssel bleiben gleich und werden nur neu verhüllt. Die neue Hülle liegt zuerst als
+//   meta/next neben der alten, dann wechselt das Anmeldekennwort, dann ersetzt next die alte Hülle. Bricht das
+//   dazwischen ab, passt zum gültigen Passwort immer noch eine der beiden Hüllen.
 //   Firebase sieht: E-Mail, Zeitpunkte, Anzahl und ungefähre Größe der Einträge. Keine Inhalte, keine Namen.
 import { initializeApp } from './vendor/firebase-app.js';
-import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from './vendor/firebase-auth.js';
-import { initializeFirestore, connectFirestoreEmulator, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, deleteDoc, onSnapshot, getDocFromServer, serverTimestamp, terminate, clearIndexedDbPersistence } from './vendor/firebase-firestore.js';
+import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, reauthenticateWithCredential, EmailAuthProvider, updatePassword } from './vendor/firebase-auth.js';
+import { initializeFirestore, connectFirestoreEmulator, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, deleteDoc, onSnapshot, getDocFromServer, serverTimestamp, writeBatch, terminate, clearIndexedDbPersistence } from './vendor/firebase-firestore.js';
 import config from './config.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder(), C = crypto.subtle;
@@ -87,21 +90,53 @@ export async function resume() {
   return store(u.uid, k);
 }
 
+const meta = (uid, name) => doc(fs, 'users', uid, 'meta', name);
+const fail = code => Object.assign(new Error(code), { code });
+
+// Öffnet die Datenschlüssel. Passt nur die neue Hülle (abgebrochene Passwortänderung), rückt sie nach.
+async function openKey(wrap, uid, strict) {
+  const aad = uid + '/key', cur = await getDocFromServer(meta(uid, 'key'));
+  if (!cur.exists()) return null;
+  try { return await unseal(wrap, cur.data(), aad); } catch { /* weiter mit meta/next */ }
+  const next = await getDocFromServer(meta(uid, 'next')); if (!next.exists()) throw fail('app/key');
+  const raw = await unseal(wrap, next.data(), aad).catch(() => { throw fail('app/key'); });
+  await promote(uid, next.data()).catch(e => { if (strict) throw e; });
+  return raw;
+}
+const promote = (uid, sealed) => writeBatch(fs).set(meta(uid, 'key'), sealed).delete(meta(uid, 'next')).commit();
+
+export const account = () => auth?.currentUser?.email || '';
+export async function changePassword(oldPw, newPw) {
+  const user = auth.currentUser; if (!user) throw fail('app/signed-out');
+  const email = user.email.toLowerCase(), [a, b] = await Promise.all([derive(email, oldPw), derive(email, newPw)]);
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(email, a.login));
+  const raw = await openKey(a.wrap, user.uid, true); if (!raw) throw fail('app/key');
+  const sealed = await seal(b.wrap, raw, user.uid + '/key');
+  await setDoc(meta(user.uid, 'next'), sealed);
+  await updatePassword(user, b.login).catch(e => { throw e?.code === 'auth/network-request-failed' ? fail('app/unclear') : e; });
+  await promote(user.uid, sealed).catch(() => {}); // holt sonst die nächste Anmeldung nach
+}
+
+// Meldet, wenn die Anmeldung auf diesem Gerät endet, etwa nach einer Passwortänderung auf einem anderen
+let leaving = false;
+export const onSignedOut = cb => onAuthStateChanged(auth, u => { if (!u && !leaving) cb(); });
+
 export async function login(email, password, create) {
   email = email.trim().toLowerCase();
   const d = await derive(email, password);
   const { user } = await (create ? createUserWithEmailAndPassword : signInWithEmailAndPassword)(auth, email, d.login);
-  const ref = doc(fs, 'users', user.uid, 'meta', 'key'); let snap = await getDocFromServer(ref);
-  if (!snap.exists()) { // erstes Gerät: Datenschlüssel erzeugen und nur verhüllt ablegen
-    await setDoc(ref, await seal(d.wrap, crypto.getRandomValues(new Uint8Array(64)), user.uid + '/key'));
-    snap = await getDocFromServer(ref);
+  let raw = await openKey(d.wrap, user.uid);
+  if (!raw) { // erstes Gerät: Datenschlüssel erzeugen und nur verhüllt ablegen
+    await setDoc(meta(user.uid, 'key'), await seal(d.wrap, crypto.getRandomValues(new Uint8Array(64)), user.uid + '/key'));
+    raw = await openKey(d.wrap, user.uid);
   }
-  const keys = await importKeys(await unseal(d.wrap, snap.data(), user.uid + '/key'));
+  const keys = await importKeys(raw);
   await idb('readwrite', s => s.put(keys, user.uid));
   return store(user.uid, keys);
 }
 
 export async function logout() {
+  leaving = true;
   await idb('readwrite', s => s.clear()); await signOut(auth); await terminate(fs); await clearIndexedDbPersistence(fs).catch(() => {}); location.reload();
 }
-export const problem = e => ({ 'auth/invalid-credential': 'E-Mail oder Passwort stimmt nicht.', 'auth/wrong-password': 'E-Mail oder Passwort stimmt nicht.', 'auth/user-not-found': 'E-Mail oder Passwort stimmt nicht.', 'auth/invalid-email': 'Diese E-Mail-Adresse ist nicht gültig.', 'auth/email-already-in-use': 'Dieses Konto gibt es schon. Melde dich einfach an.', 'auth/admin-restricted-operation': 'Neue Konten sind abgeschaltet. Melde dich mit deinem bestehenden Konto an.', 'auth/too-many-requests': 'Zu viele Versuche. Warte ein paar Minuten.', 'auth/network-request-failed': 'Keine Verbindung zum Internet.' }[e?.code] || 'Das hat nicht geklappt. Versuch es noch einmal.');
+export const problem = e => ({ 'app/key': 'Deine Daten lassen sich mit diesem Passwort nicht öffnen.', 'app/signed-out': 'Du bist nicht mehr angemeldet. Lade die Seite neu.', 'app/unclear': 'Die Verbindung ist abgebrochen. Es gilt entweder noch das alte oder schon das neue Passwort. Deine Daten sind mit beiden lesbar.', 'permission-denied': 'Der Speicher hat das abgelehnt. Vermutlich fehlen dort noch die neuen Regeln.', 'unavailable': 'Keine Verbindung zum Internet.', 'auth/weak-password': 'Dieses Passwort ist zu schwach.', 'auth/invalid-credential': 'E-Mail oder Passwort stimmt nicht.', 'auth/wrong-password': 'E-Mail oder Passwort stimmt nicht.', 'auth/user-not-found': 'E-Mail oder Passwort stimmt nicht.', 'auth/invalid-email': 'Diese E-Mail-Adresse ist nicht gültig.', 'auth/email-already-in-use': 'Dieses Konto gibt es schon. Melde dich einfach an.', 'auth/admin-restricted-operation': 'Neue Konten sind abgeschaltet. Melde dich mit deinem bestehenden Konto an.', 'auth/too-many-requests': 'Zu viele Versuche. Warte ein paar Minuten.', 'auth/network-request-failed': 'Keine Verbindung zum Internet.' }[e?.code] || 'Das hat nicht geklappt. Versuch es noch einmal.');
