@@ -40,6 +40,6 @@ export default function woche({ list, hist, at, weights, ic, esc, nf, top_, iso,
   }
   return {
     view, reset: () => { start = null; }, go: d => { start = d > monday(today()) ? null : d; },
-    home() { const d = data(auto()); return `<button class="card solid wo" data-go="woche" style="background:var(--paper)"><div class="r sp hd"><div class="r" style="gap:9px">${ic('trending-up')}<h2>${d.end < today() ? 'Letzte Woche' : 'Deine Woche'}</h2></div>${ic('chevron-right')}</div>${tiles(d)}</button>`; }
+    home() { const d = data(auto()); return `<button class="card solid wo" data-go="woche" style="background:var(--paper)"><div class="r sp hd"><div class="r" style="gap:9px">${ic('chart-column')}<h2>${d.end < today() ? 'Letzte Woche' : 'Deine Woche'}</h2></div>${ic('chevron-right')}</div>${tiles(d)}</button>`; }
   };
 }

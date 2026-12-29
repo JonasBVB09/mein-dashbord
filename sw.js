@@ -1,5 +1,5 @@
 // Offline-Start: immer erst das Netz, sonst die zuletzt geladene Fassung. Nur eigene Dateien, nie Daten.
-const N = 'dashboard-1';
+const N = 'dashboard-4';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('dashboard-') && x !== N).map(x => caches.delete(x)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {

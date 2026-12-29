@@ -1,2 +1,4 @@
 dashboard-sicherung-*.json
 .DS_Store
+mac/build/
+mac/test/tmp/

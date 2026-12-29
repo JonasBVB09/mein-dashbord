@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>io.github.jonasbvb09.dashboard-helfer</string>
+<key>CFBundleName</key><string>Dashboard-Helfer</string>
+<key>CFBundleExecutable</key><string>Dashboard-Helfer</string>
+<key>CFBundleIconFile</key><string>Icon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleDevelopmentRegion</key><string>de</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSUIElement</key><true/>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Damit deine Termine verschlüsselt in deinem Dashboard erscheinen. Der Helfer liest nur und ändert nichts.</string>
+<key>NSAppleEventsUsageDescription</key><string>Damit Absender, Betreff und Paketstatus aus Mail in deinem Dashboard erscheinen. Der Helfer liest nur und ändert nichts.</string>
+</dict></plist>
