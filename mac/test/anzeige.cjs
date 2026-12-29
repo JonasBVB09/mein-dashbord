@@ -5,7 +5,7 @@ const { chromium, devices } = require('playwright'), { execFileSync } = require(
 const ok = (n, c) => { console.log(c ? 'OK  ' : 'FAIL', n); if (!c) process.exitCode = 1; }, tmp = path.join(__dirname, 'tmp'), U = 'http://127.0.0.1:8123/';
 const p2 = n => String(n).padStart(2, '0'), iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, tag = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
 const jetzt = Date.now(), at = h => new Date(jetzt - h * 36e5).toISOString();
-const mail = { mails: [{ i: 'A:1', f: 'Kim <i>Beispiel</i>', s: 'Fragen zur nächsten Folge', k: 'A', at: at(0), r: 0, w: 1 }, { i: 'A:2', f: 'Laden', s: 'Newsletter-Angebot', k: 'A', at: at(1), r: 0, w: 0 }, { i: 'A:3', f: 'Praxis', s: 'Terminerinnerung', k: 'A', at: at(30), r: 1, w: 1 }],
+const mail = { mails: [{ i: 'A:1', f: 'Kim <i>Beispiel</i>', s: 'Fragen zur nächsten Folge', k: 'A', at: at(0), r: 0, w: 1 }, { i: 'A:2', f: 'Laden', s: 'Newsletter-Angebot', k: 'A', at: at(1), r: 0, w: 0 }, { i: 'A:3', f: 'Praxis', s: 'Terminerinnerung', k: 'A', at: at(30), r: 1, w: 1 }, { i: 'A:4', f: 'Mode', s: 'Winteraktion: 20 % auf alles', k: 'A', at: at(3), r: 1, w: 1 }, { i: 'A:5', f: 'Strom', s: 'Deine Rechnung ist da', k: 'A', at: at(4), r: 1, w: 0 }],
   pakete: [{ i: 'b1', n: 'Kopfhörer Modell X', h: 'Amazon', s: 3, x: '', d: tag(0), w: '14 bis 18 Uhr', at: at(2) }, { i: 's2', n: 'Paket von Zalando', h: 'Zalando', s: 2, x: '', d: tag(1), w: '', at: at(9) }, { i: 's3', n: 'Buch', h: 'Amazon', s: 4, x: '', d: tag(0), w: '', at: at(3) }] };
 (async () => {
   fs.mkdirSync(tmp, { recursive: true }); fs.writeFileSync(path.join(tmp, 'mail.json'), JSON.stringify(mail));
@@ -34,7 +34,10 @@ const mail = { mails: [{ i: 'A:1', f: 'Kim <i>Beispiel</i>', s: 'Fragen zur näc
     t = await zu(p, 'events'); ok(n + ' Ganztägiges unter Events', /Mac-Ganztag[\s\S]*aus dem Kalender/.test(t));
     ok(n + ' Geburtstage', /2\s+Tage bis Geburtstag von Oma Test/.test(t) && /Geburtstage[\s\S]*Oma Test[\s\S]*2 Tage[\s\S]*Alex Muster[\s\S]*100 Tage/.test(t) && !/bis Geburtstag von Alex/.test(t)); await p.screenshot({ path: path.join(tmp, n + '-events.png') });
   }
-  let t = await zu(A, 'mails'); ok('Wichtig ohne Newsletter', !/Newsletter-Angebot/.test(t)); await A.click('[data-box=Alle]'); ok('Alle mit Newsletter', /Newsletter-Angebot/.test(await A.innerText('#v')));
+  let t = await zu(A, 'mails'); ok('Wichtig ohne Werbung', !/Newsletter-Angebot|Winteraktion/.test(t) && /Deine Rechnung/.test(t));
+  await A.click('[data-box=Ausgeblendet]'); t = await A.innerText('#v'); ok('Ausgeblendetes ist auffindbar', /Newsletter-Angebot/.test(t) && /Winteraktion/.test(t) && !/Terminerinnerung/.test(t));
+  await A.click('[data-wer=Laden]'); await A.click('[data-box=Wichtig]'); ok('Absender wieder anzeigen', /Newsletter-Angebot/.test(await A.innerText('#v')));
+  await A.click('[data-wer=Laden]'); ok('Absender ausblenden', !/Newsletter-Angebot/.test(await A.innerText('#v'))); await A.screenshot({ path: path.join(tmp, 'mac-mails.png') });
   await A.click('[data-mail]'); await zu(B, 'mails'); await B.waitForFunction(() => /0 neu/.test(document.querySelector('#v').innerText)); ok('gelesen wird abgeglichen', true); await B.screenshot({ path: path.join(tmp, 'iphone-mails.png') });
   await zu(A, 'mehr'); const [d] = await Promise.all([A.waitForEvent('download'), A.click('[data-export]')]); ok('Sicherung ohne Mails und Termine', !/mac-|gelesen/.test(fs.readFileSync(await d.path(), 'utf8')));
   await b.close();
