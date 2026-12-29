@@ -55,6 +55,9 @@ struct Ansicht: View {
                     else { Text("Noch nicht abgeglichen") }
                     Spacer(); Button("Jetzt abgleichen") { Task { await m.abgleichen(sofort: true) } }.disabled(m.email == nil || m.laeuft)
                 }
+                if m.stand != nil && !m.laeuft {
+                    HStack { Text("Fertig. Du kannst den Helfer jetzt beenden, beim nächsten Öffnen holt er alles nach.").foregroundStyle(.secondary); Spacer(); Button("Beenden") { NSApp.terminate(nil) } }
+                }
                 if !m.meldung.isEmpty { Text(m.meldung).foregroundStyle(.orange) }
             }
         }

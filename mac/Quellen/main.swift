@@ -21,7 +21,8 @@ import SwiftUI
         b.addItem(withTitle: "Alles auswählen", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         b.addItem(withTitle: "Fenster schließen", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         NSApp.mainMenu = haupt
-        if !modell.fertig { zeigen() }
+        // Wer den Helfer von Hand öffnet, soll sehen, wann er fertig ist
+        if !modell.fertig || !modell.autostart { zeigen() }
     }
 
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { zeigen(); return true }
