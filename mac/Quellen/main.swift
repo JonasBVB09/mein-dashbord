@@ -11,7 +11,7 @@ import SwiftUI
         }
         modell = Modell()
         zeichen = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        zeichen.button?.image = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: "Dashboard-Helfer")
+        zeichen.button?.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: "Dashboard-Helfer")
         let m = NSMenu(); m.delegate = self; zeichen.menu = m
         // Ohne Bearbeiten-Menü funktioniert Einfügen mit Cmd+V in den Feldern nicht
         let haupt = NSMenu(), punkt = NSMenuItem(), b = NSMenu(title: "Bearbeiten"); haupt.addItem(NSMenuItem()); haupt.addItem(punkt); punkt.submenu = b
