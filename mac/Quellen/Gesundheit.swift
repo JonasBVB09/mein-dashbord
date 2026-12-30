@@ -22,12 +22,12 @@ enum Gesundheit {
         }
     }
 
-    static func eintraege(_ text: String, skript: String) throws -> [String: [String: Any]?] {
+    static func eintraege(_ text: String, skript: String) throws -> [String: [String: Any]] {
         guard let js = JSContext() else { throw Fehler.text("Die Health-Datei ließ sich nicht auswerten.") }
         js.evaluateScript(skript)
         let s = js.evaluateScript("(t => JSON.stringify(parse(t)))")?.call(withArguments: [text])
         if let e = js.exception { throw Fehler.text(e.objectForKeyedSubscript("message")?.toString() ?? "Die Health-Datei ist nicht lesbar.") }
         guard let d = s?.toString()?.data(using: .utf8), let j = try JSONSerialization.jsonObject(with: d) as? [String: [String: Any]] else { throw Fehler.text("Die Health-Datei ist nicht lesbar.") }
-        return j.filter { $0.key.hasPrefix("steps-") || $0.key.hasPrefix("wo-") }.mapValues { $0 }
+        return j.filter { $0.key.hasPrefix("steps-") || $0.key.hasPrefix("wo-") }
     }
 }

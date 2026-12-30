@@ -8,12 +8,12 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  mails:
+  health:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: node --test mac/test/mail.test.cjs
+      - run: node health/test.cjs
   bauen:
     runs-on: macos-15-intel # die arm64-Läufer hatten keine freien Plätze
     timeout-minutes: 30

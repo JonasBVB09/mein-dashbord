@@ -1,4 +1,4 @@
-// Anmeldung und verschlüsseltes Hochladen. Schreibt nur Einträge mit den Anfängen "mac-", "steps-" und "wo-", löscht nur "mac-" und liest nur die Schlüsselhülle.
+// Anmeldung und verschlüsseltes Hochladen. Schreibt nur Einträge mit den Anfängen "steps-" und "wo-", löscht nichts und liest nur die Schlüsselhülle.
 import CryptoKit
 import Foundation
 import Security
@@ -85,16 +85,12 @@ final class Speicher {
 
     private func dok(_ o: String) -> String { "\(Self.pfad)/users/\(zugang.uid)/d/\(o)" }
 
-    // Lädt nur hoch, was sich seit dem letzten Mal geändert hat. nil löscht einen Eintrag.
-    func sichern(_ eintraege: [String: [String: Any]?]) async throws {
+    // Lädt nur hoch, was sich seit dem letzten Mal geändert hat.
+    func sichern(_ eintraege: [String: [String: Any]]) async throws {
         var w: [[String: Any]] = [], neu: [String: Data] = [:]
-        for (name, wert) in eintraege {
-            precondition(name.hasPrefix("mac-") || wert != nil && (name.hasPrefix("steps-") || name.hasPrefix("wo-")))
+        for (name, v) in eintraege {
+            precondition(name.hasPrefix("steps-") || name.hasPrefix("wo-"))
             let o = Krypto.name(name, zugang.schluessel.suffix(32))
-            guard let v = wert else {
-                if zuletzt[name] != Data() { w.append(["delete": dok(o)]); neu[name] = Data() }
-                continue
-            }
             var klar = try JSONSerialization.data(withJSONObject: ["id": name, "v": v], options: [.sortedKeys, .withoutEscapingSlashes])
             let probe = Data(SHA256.hash(data: klar))
             if zuletzt[name] == probe { continue }
