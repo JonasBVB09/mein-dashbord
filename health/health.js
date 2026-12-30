@@ -35,7 +35,10 @@ function parse(text) {
   const out = {}, now = time((B.stand || [])[0] || ''), n = (B.wert || []).length;
   for (const k of ['start', 'ende', 'quelle']) if ((B[k] || []).length !== n) throw new Error(`Die Health-Datei ist unvollständig: ${n} Werte, aber ${(B[k] || []).length} Zeilen bei „${k}“.`);
 
-  // Schritte: iPhone und Uhr zählen beide. Wie in Apple Health gilt für jeden Zeitraum nur eine Quelle, die Uhr zuerst.
+  // Schritte: iPhone und Uhr zählen beide, die Uhr hat Vorrang. Eine iPhone-Messung zählt ganz oder gar nicht: Sie fällt weg, sobald sie
+  // eine Uhr-Messung berührt, die vorn und hinten um RAND verlängert ist. Apple nennt seine Regel nicht. Diese hier trifft die Health-App
+  // an drei verglichenen Tagen auf den Schritt genau (jeder Rand zwischen 140 und 920 Sekunden), anteiliges Zählen lag 7 bis 9 % darüber.
+  const RAND = 3e5;
   const Q = {};
   for (let i = 0; i < n; i++) {
     const a = time(B.start[i]), z = time(B.ende[i]), v = /^\d[\d.,\s\u202f]*[^\d]*$/.test(B.wert[i]) ? num(B.wert[i], true) : null;
@@ -48,10 +51,9 @@ function parse(text) {
   for (const q of Object.keys(Q).sort((x, y) => rank(x) - rank(y) || sum(y) - sum(x))) {
     let i = 0;
     for (const s of Q[q].sort((x, y) => x.a - y.a)) {
-      while (i < used.length && used[i][1] <= s.a) i++;
-      let frei = s.z - s.a;
-      for (let j = i; j < used.length && used[j][0] < s.z; j++) frei -= Math.min(s.z, used[j][1]) - Math.max(s.a, used[j][0]);
-      days[date(s.a)] = (days[date(s.a)] || 0) + s.v * frei / (s.z - s.a);
+      while (i < used.length && used[i][1] + RAND <= s.a) i++;
+      const belegt = i < used.length && used[i][0] - RAND < s.z;
+      days[date(s.a)] = (days[date(s.a)] || 0) + (belegt ? 0 : s.v);
     }
     const all = used.concat(Q[q].map(s => [s.a, s.z])).sort((x, y) => x[0] - y[0]); used = [];
     for (const r of all) { const l = used[used.length - 1]; if (l && r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else used.push([r[0], r[1]]); }
