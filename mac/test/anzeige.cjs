@@ -3,7 +3,7 @@
 const { chromium, devices } = require('playwright'), { execFileSync } = require('child_process'), fs = require('fs'), path = require('path');
 const ok = (n, c, x = '') => { console.log(c ? 'OK  ' : 'FAIL', n, c ? '' : x); if (!c) process.exitCode = 1; }, tmp = path.join(__dirname, 'tmp'), U = 'http://127.0.0.1:8123/';
 const p2 = n => String(n).padStart(2, '0'), tag = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
-const I = { profil: { t: 'profil', name: 'Test' }, 'event-a': { t: 'event', name: 'Altes Event', date: tag(9) }, 'folge-a': { t: 'folge', nr: 2, name: 'Alte Folge', date: tag(3), time: '16:30', done: false } };
+const I = { profil: { t: 'profil', name: 'Test' } };
 ['Push', 'Pull', 'Beine'].forEach((g, j) => { for (let i = 0; i < 5; i++) { const id = `ex-${j}${i}`, neu = i % 2; I[id] = { t: 'ex', day: g, ord: i, name: `${g} Übung ${i + 1}`, kg: 50 + i * 5 + (neu ? 5 : 0), start: 50 + i * 5, since: tag(-60), sets: '3', reps: '10', note: '' }; if (neu) { I[`log-${id}-${tag(-30 - j)}`] = { t: 'log', ex: id, date: tag(-30 - j), kg: 52.5 + i * 5 }; I[`log-${id}-${tag(-3 - j)}`] = { t: 'log', ex: id, date: tag(-3 - j), kg: 55 + i * 5 }; } } });
 [[-70, 75.4], [-48, 74.6], [-30, 74.1], [-12, 73.3], [0, 72.9]].forEach(([n, kg]) => I['kg-' + tag(n)] = { t: 'kg', date: tag(n), kg });
 for (let n = -50; n < -2; n += 3) I['done-' + tag(n)] = { t: 'done', date: tag(n), day: ['Push', 'Pull', 'Beine'][(n + 50) / 3 % 3] };
@@ -27,12 +27,12 @@ I['wo-' + tag(-1) + 'T18-00'] = { t: 'wo', date: tag(-1), at: '18:00', art: 'Run
   if (process.env.HELFER) console.log(execFileSync(process.env.HELFER, [em, pw, path.join(__dirname, 'health-beispiel.txt'), path.join(__dirname, '../../health/health.js')]).toString().trim());
   for (const v of ['heute', 'gym', 'kalender', 'verlauf', 'fitness', 'woche', 'mehr']) ok('leer: ' + v, (await zu(A, v)).length > 20);
   await A.setInputFiles('#imp', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'dashboard-v1', items: I })) }); await A.waitForFunction(n => document.querySelector('#toast').innerText.includes(n + ' Eintr'), Object.keys(I).length); ok('Sicherung eingelesen', true);
-  // Alte Daten des Helfers verschwinden aus dem Speicher, alles andere bleibt
-  const alt = ['mac-kal-' + tag(0).slice(0, 7), 'mac-geb', 'mac-mail', 'mac-paket', 'mac-status', 'gelesen', 'mailfilter'];
+  // Daten aus den alten Bereichen verschwinden aus dem Speicher, alles andere bleibt
+  const alt = ['mac-kal-' + tag(0).slice(0, 7), 'mac-geb', 'mac-mail', 'mac-paket', 'mac-status', 'gelesen', 'mailfilter', 'event-a', 'todo-a', 'gehalt', 'folge-a', 'notiz-a', 'punkt-a', 'datei-a', 'teil-a-0', 'aktie-SAP', 'kurse', 'kurskey'];
   const lesen = () => A.evaluate(async () => { const { resume } = await import('./sync.js'), s = await resume(); return new Promise(k => { const u = s.collection('dash').onSnapshot(x => { if (!x.metadata.fromCache && !x.metadata.pending) { setTimeout(() => u(), 0); k(x.docs.map(d => d.id)); } }, () => k(null)); }); });
   await A.evaluate(async L => { const { resume } = await import('./sync.js'), s = await resume(); for (const k of L) await s.doc('dash/' + k).set({ t: 'mac', ev: [], geb: [], mails: [], boxen: [], pakete: [] }); }, alt);
   await A.waitForFunction(() => /aus dem Speicher gelöscht/.test(document.querySelector('#toast').innerText)); await A.waitForTimeout(1500);
-  const ids = await lesen(); ok('alte Mac-Einträge gelöscht', ids && !ids.some(i => alt.includes(i)), ids); ok('eigene Einträge bleiben', ids && Object.keys(I).every(i => ids.includes(i)));
+  const ids = await lesen(); ok('alte Einträge gelöscht', ids && !ids.some(i => alt.includes(i)), ids); ok('eigene Einträge bleiben', ids && Object.keys(I).every(i => ids.includes(i)));
   // Wetter: Ort eintragen, Ausfall, neuer Versuch
   await zu(A, 'heute'); await A.click('.wxc[data-form=ort]'); await A.fill('#f-name', 'Teststadt'); await A.click('#fo .p'); await A.click('[data-ort]');
   await A.waitForSelector('[data-wx]'); ok('Ausfall wird mit Ort angezeigt', /Wetter in Teststadt[\s\S]*nicht erreichbar/.test(await A.innerText('.wxc'))); wetter = true; await A.click('[data-wx]'); await A.waitForSelector('.wxd');
@@ -71,7 +71,8 @@ I['wo-' + tag(-1) + 'T18-00'] = { t: 'wo', date: tag(-1), at: '18:00', art: 'Run
   // Wasser
   await zu(A, 'heute'); for (let i = 0; i < 5; i++) await A.click('[data-trink="0.5"]'); ok('Wasser über dem Ziel', /2,5 l[\s\S]*Ziel geschafft, 0,5 Liter mehr/.test(await A.innerText('.wat'))); await A.click('[data-trink="-0.5"]'); ok('Wasser zurück', /2 l[\s\S]*Ziel geschafft/.test(await A.innerText('.wat')));
   await B.waitForFunction(() => /2 l/.test(document.querySelector('.wat').innerText)); ok('Wasser auf dem zweiten Gerät', true);
-  await zu(A, 'mehr'); const [d] = await Promise.all([A.waitForEvent('download'), A.click('[data-export]')]), f = fs.readFileSync(await d.path(), 'utf8'); ok('Frühere Einträge bleiben in der Sicherung', /Altes Event/.test(f) && /Alte Folge/.test(f) && /"wasser-/.test(f));
+  await zu(A, 'mehr'); const [d] = await Promise.all([A.waitForEvent('download'), A.click('[data-export]')]), f = fs.readFileSync(await d.path(), 'utf8'); ok('Sicherung nur mit Gym-Daten', /"wasser-/.test(f) && !/"(event|todo|folge|aktie|kurs|gehalt|mac-)/.test(f));
+  const vorher = (await lesen()).length; await A.setInputFiles('#imp', { name: 'alt.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'dashboard-v1', items: { 'event-b': { t: 'event', name: 'x', date: tag(1) }, gehalt: { t: 'gehalt', tag: 1 }, kurskey: { t: 'kurskey', av: 'x' } } })) }); await A.waitForFunction(() => /^0 Eintr/.test(document.querySelector('#toast').innerText)); ok('Alte Sicherung bringt nichts davon zurück', (await lesen()).length === vorher);
   await A.setViewportSize({ width: 1000, height: 800 }); await zu(A, 'heute'); await A.setViewportSize({ width: 1000, height: await A.evaluate(() => document.querySelector('#m').scrollHeight) }); await A.waitForTimeout(150); await A.screenshot({ path: path.join(tmp, 'schmal-heute.png') });
   await b.close();
 })().catch(e => { console.log('FAIL', (e.stack || e.message).slice(0, 900)); process.exit(1); });

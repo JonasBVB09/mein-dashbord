@@ -277,12 +277,10 @@ async function healthFile(ev){
   if(ev.target.id!=='himp')return;const f=ev.target.files[0];if(!f)return;let L;
   try{L=Object.entries(parse(await f.text())).filter(([id,v])=>JSON.stringify(S[id])!==JSON.stringify(v))}catch(e){render();return toast(e.message)}
   try{for(const[id,v]of L){S[id]=v;await db.doc('dash/'+id).set(v)}render();toast(L.length?`${L.length===1?'1 Eintrag':L.length+' Einträge'} aus Apple Health übernommen`:'Alles schon auf dem neuesten Stand')}catch{toast('Speichern hat nicht geklappt, bitte noch einmal versuchen')}}
-// Aus früheren Bereichen (Events, To-dos, Gehalt, Podcast, Aktien): wird nicht mehr angezeigt, bleibt aber gespeichert und in der Sicherung
-const FRUEHER='todo|event|gehalt|folge|notiz|punkt|datei|teil|aktie|kurse';
 async function backupFile(ev){
   if(ev.target.id!=='imp')return;const file=ev.target.files[0];if(!file)return;
   try{const j=JSON.parse(await file.text());if(j.format!=='dashboard-v1')throw 0;
-    const L=Object.entries(j.items).filter(([id,v])=>new RegExp(`^(ex|log|kg|zielkg|done|tagnotiz|wasser|profil|steps|wo|ziel|ort|${FRUEHER})(-[\\w-]+)?$`).test(id)&&v&&typeof v==='object'&&v.t===id.split('-')[0]);
+    const L=Object.entries(j.items).filter(([id,v])=>/^(ex|log|kg|zielkg|done|tagnotiz|wasser|profil|steps|wo|ziel|ort)(-[\w-]+)?$/.test(id)&&v&&typeof v==='object'&&v.t===id.split('-')[0]);
     for(const[id,v]of L){S[id]=v;await db.doc('dash/'+id).set(v)}render();toast(L.length+' Einträge eingelesen')}
   catch{toast('Diese Datei ist keine Dashboard-Sicherung')}}
 const fileIn=ev=>{healthFile(ev);backupFile(ev)};document.addEventListener('change',fileIn);
@@ -297,10 +295,11 @@ function gate(create,msg=''){
   $('sw').onclick=()=>gate(!create);
   $('lo').onsubmit=async ev=>{ev.preventDefault();const b=ev.submitter||$('lo').querySelector('.p');$('le').textContent='';b.disabled=true;b.textContent='Einen Moment …';
     try{const x=await login($('em').value,$('pw').value,create);begin(x)}catch(e){$('le').textContent=problem(e);b.disabled=false;b.textContent=create?'Konto anlegen':'Anmelden'}}}
-// Kalender, Mails und Pakete gibt es nicht mehr. Was der Mac-Helfer davon hochgeladen hat, wird aus dem Speicher gelöscht.
-const ALT=/^(mac-|gelesen$|mailfilter$)/;let weg=new Set();
+// Die früheren Bereiche gibt es nicht mehr. Ihre Einträge werden aus dem Speicher gelöscht: Termine, Mails und Pakete (mac-…, gelesen, mailfilter),
+// Events, To-dos, Gehalt, Podcast (folge, notiz, punkt, datei, teil), Aktien samt Kursen und Zugangsschlüsseln (aktie, kurse, kurskey)
+const ALT=/^(mac-|(event|todo|folge|notiz|punkt|datei|teil|aktie)-|(gelesen|mailfilter|gehalt|kurse|kurskey)$)/;let weg=new Set();
 function purge(ids){const L=ids.filter(k=>ALT.test(k)),neu=L.filter(k=>!weg.has(k));weg=new Set(L);if(!neu.length)return;
-  neu.forEach(k=>db.doc('dash/'+k).delete());toast('Alte Termine, Mails und Pakete werden aus dem Speicher gelöscht')}
+  neu.forEach(k=>db.doc('dash/'+k).delete());toast('Daten aus den alten Bereichen werden aus dem Speicher gelöscht')}
 function begin(x){db=x;onSignedOut(()=>location.reload());$('app').className='';route();
   db.collection('dash').onSnapshot(s=>{sync=s.metadata;if(sync.fromCache&&!s.docs.length&&st==='load')return;raw=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]).filter(([k])=>!ALT.test(k)));purge(s.docs.map(d=>d.id));mix();st='ok';render()},()=>{if(st==='load')st='off';render();toast('Speichern oder Laden wurde vom Speicher abgelehnt')})}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');

@@ -12,7 +12,7 @@ Persönliche Daten gehören nie in dieses Repository. Sicherungsdateien (`dashbo
 
 ## Mac-Helfer
 
-`mac/` enthält ein kleines Programm für die Menüleiste. Es liest nur die Health-Datei aus iCloud Drive, verschlüsselt Schritte und Trainings auf dem Mac und lädt sie in den eigenen Bereich hoch. Auf Kalender und Mail greift es seit Version 2 nicht mehr zu, und die Web-App löscht alte Einträge davon (`mac-…`, `gelesen`, `mailfilter`) aus dem Speicher. Bauen: `mac/bauen.sh` auf einem Mac, oder automatisch über GitHub Actions. Test: `mac/test/pruefen.sh`.
+`mac/` enthält ein kleines Programm für die Menüleiste. Es liest nur die Health-Datei aus iCloud Drive, verschlüsselt Schritte und Trainings auf dem Mac und lädt sie in den eigenen Bereich hoch. Auf Kalender und Mail greift es seit Version 2 nicht mehr zu, und die Web-App löscht alte Einträge davon (`mac-…`, `gelesen`, `mailfilter`) aus dem Speicher, ebenso alle Einträge aus Events, To-dos, Gehalt, Podcast und Aktien (`ALT` in `app.js`). Bauen: `mac/bauen.sh` auf einem Mac, oder automatisch über GitHub Actions. Test: `mac/test/pruefen.sh`.
 
 ## Fitness aus Apple Health
 
