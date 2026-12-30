@@ -154,7 +154,7 @@ const V={
 woche(){return wo.view()},
 heute(){
   const T=today(),dn=doneToday(),c=curve(),up=exs().filter(tip);
-  return top_(['Moin',esc(S.profil?.name)].filter(Boolean).join(' '),df(T,{weekday:'long',day:'numeric',month:'long'}),`<button class="btn" data-form="kg">${ic('weight')}<span>Gewicht<span class="nomob"> eintragen</span></span></button>`)+`<div class="home">
+  return top_(['Hallo',esc(S.profil?.name)].filter(Boolean).join(' '),df(T,{weekday:'long',day:'numeric',month:'long'}),`<button class="btn" data-form="kg">${ic('weight')}<span>Gewicht<span class="nomob"> eintragen</span></span></button>`)+`<div class="home">
 <div class="card solid gy" style="background:var(--green);display:flex;flex-direction:column;gap:14px"><div class="r sp" style="align-items:flex-start"><div><h2>Training</h2><div class="big" style="margin-top:10px">${dn||'Dein Plan'}</div><div style="margin-top:8px;font-weight:600">${dn==='Rest'?'heute ist Pause':dn?'heute erledigt':DAYS.slice(0,-1).join(', ')+' und '+DAYS.at(-1)}</div></div><button class="btn d" data-go="gym">Zum Plan</button></div>${up.length?`<button class="tipb r" data-go="gym/${up[0].day}">${ic('trending-up')}<span class="g"><b>Da geht mehr:</b> ${esc(up[0].name)}${up.length>1?` und ${up.length-1} weitere`:''}</span>${ic('chevron-right')}</button>`:''}<div style="margin-top:auto"><div class="r sp"><b>Formkurve</b>${c.demo?'<span class="pill">Beispielverlauf</span>':`<button class="r" data-go="verlauf" style="gap:4px;font-weight:650;min-height:44px;margin:-12px 0">Alle Diagramme ${ic('chevron-right')}</button>`}</div><div class="chart" style="height:200px;margin-top:10px"></div></div></div>
 ${wx()}
 ${weekCard()}
