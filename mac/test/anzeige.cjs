@@ -10,6 +10,7 @@ for (let n = -50; n < -2; n += 3) I['done-' + tag(n)] = { t: 'done', date: tag(n
 // Bizeps steht still, die andere Bizepsübung ist gestiegen. Trizeps steht still, dort ist keine andere gestiegen.
 I['ex-b1'] = { t: 'ex', day: 'Pull', ord: 8, name: 'Bizepsmaschine', kg: 25, start: 25, since: tag(-40), sets: '3', reps: '', note: '' }; I['ex-b2'] = { t: 'ex', day: 'Pull', ord: 9, name: 'Hammercurls', kg: 22.5, start: 20, since: tag(-40), sets: '3', reps: '', note: '' }; I['log-ex-b2-' + tag(-4)] = { t: 'log', ex: 'ex-b2', date: tag(-4), kg: 22.5 };
 I['ex-t1'] = { t: 'ex', day: 'Push', ord: 8, name: 'Trizepsdrücken', kg: 25, start: 25, since: tag(-40), sets: '3', reps: '', note: '' };
+I['ex-t2'] = { t: 'ex', day: 'Push', ord: 9, name: 'Bankdrücken', kg: null, sets: '3', reps: '', note: '' };
 for (let i = 0; i < 14; i++) I['steps-' + tag(-i)] = { t: 'steps', date: tag(-i), n: 6000 + i * 700 % 6000, ...(i ? {} : { at: '14:00' }) };
 I['wo-' + tag(-1) + 'T18-00'] = { t: 'wo', date: tag(-1), at: '18:00', art: 'Running', min: 34, km: 5.6, kcal: 410 };
 (async () => {
@@ -53,7 +54,7 @@ I['wo-' + tag(-1) + 'T18-00'] = { t: 'wo', date: tag(-1), at: '18:00', art: 'Run
   ok('Symbole vorhanden', await A.evaluate(() => [...document.querySelectorAll('use')].every(u => document.querySelector(u.getAttribute('href')))));
   // Hinweis nur bei der Übung, die stehen geblieben ist, während die Muskelgruppe gestiegen ist
   await zu(A, 'gym'); ok('Hinweis „Da geht mehr“ bei Bizepsmaschine und drei Beinübungen, nicht bei Trizeps', await A.locator('.ex.tip').count() === 4 && /Bizepsmaschine[\s\S]*Da geht mehr[\s\S]*5 Wochen gleich, bei „Hammercurls“/.test(await A.innerText('.ex.tip[data-id=ex-b1]')));
-  ok('Hinweis auf der Startseite', /Da geht mehr: [\s\S]* und 3 weitere/.test(await zu(A, 'heute'))); await zu(A, 'gym'); await A.click('[data-id=ex-b1]'); ok('Muskelgruppe erkannt', /Automatisch \(Bizeps\)/.test(await A.innerText('#f-mus'))); await A.selectOption('#f-mus', 'Brust'); await A.click('#fo .p'); await A.waitForTimeout(300); ok('Muskelgruppe geändert, Hinweis weg', await A.locator('.ex.tip[data-id=ex-b1]').count() === 0);
+  await A.click('[data-id=ex-t2]'); ok('Bankdrücken ist Brust, nicht Rücken', /Automatisch \(Brust\)/.test(await A.innerText('#f-mus'))); await A.click('[data-close]'); ok('Hinweis auf der Startseite', /Da geht mehr: [\s\S]* und 3 weitere/.test(await zu(A, 'heute'))); await zu(A, 'gym'); await A.click('[data-id=ex-b1]'); ok('Muskelgruppe erkannt', /Automatisch \(Bizeps\)/.test(await A.innerText('#f-mus'))); await A.selectOption('#f-mus', 'Brust'); await A.click('#fo .p'); await A.waitForTimeout(300); ok('Muskelgruppe geändert, Hinweis weg', await A.locator('.ex.tip[data-id=ex-b1]').count() === 0);
   await A.click('[data-done=Pull]'); await zu(B, 'heute'); await B.waitForFunction(() => /Pull\s*heute erledigt/.test(document.querySelector('.gy').innerText)); ok('Training kommt auf dem zweiten Gerät an', true);
   // Kalender: gestern eintragen, ändern, rückgängig, entfernen; Rest und kommende Tage zählen nicht als Training
   const tagOeffnen = async n => { await A.click(`.wkc [data-new="${tag(n)}"], .mo [data-new="${tag(n)}"]`); await A.waitForSelector('.pick'); }, zahl = async () => +(await zu(A, 'woche')).match(/Trainings\n+(\d+)/)[1];
