@@ -6,11 +6,9 @@
 <key>CFBundleExecutable</key><string>Dashboard-Helfer</string>
 <key>CFBundleIconFile</key><string>Icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>2.0</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>CFBundleDevelopmentRegion</key><string>de</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
-<key>NSCalendarsFullAccessUsageDescription</key><string>Damit deine Termine verschlüsselt in deinem Dashboard erscheinen. Der Helfer liest nur und ändert nichts.</string>
-<key>NSAppleEventsUsageDescription</key><string>Damit Absender, Betreff und Paketstatus aus Mail in deinem Dashboard erscheinen. Der Helfer liest nur und ändert nichts.</string>
 </dict></plist>

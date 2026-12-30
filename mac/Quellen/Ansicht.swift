@@ -20,40 +20,17 @@ struct Ansicht: View {
                     Text("Dieselben Daten wie in deinem Dashboard. Das Passwort wird nicht gespeichert.").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Section("2. Kalender") {
-                if m.kalenderErlaubt {
-                    ForEach(m.kalenderListe, id: \.id) { k in
-                        Toggle(isOn: Binding(get: { !m.ohneKalender.contains(k.id) }, set: { if $0 { m.ohneKalender.remove(k.id) } else { m.ohneKalender.insert(k.id) } })) { Text(k.name); Text(k.konto) }
-                    }
-                } else {
-                    HStack { Text("Termine werden nur gelesen, nie geändert."); Spacer(); Button("Kalender erlauben") { Task { await m.kalenderFragen() } } }
-                }
-            }
-            Section("3. Mail") {
-                if m.konten.isEmpty {
-                    HStack { Text(m.mailNamen.isEmpty ? "Übertragen werden nur Absender, Betreff und Paketstatus." : "Verbunden: " + m.mailNamen.values.sorted().joined(separator: ", ")); Spacer(); Button(m.mailNamen.isEmpty ? "Mail erlauben" : "Konten ändern") { Task { await m.mailFragen() } } }
-                } else {
-                    Text("Wähl nur die Postfächer aus, die ins Dashboard sollen.").foregroundStyle(.secondary)
-                    ForEach(m.konten) { k in
-                        Toggle(isOn: Binding(get: { m.mailNamen[k.id] != nil }, set: { m.mailNamen[k.id] = $0 ? k.name : nil })) { Text(k.name); Text(k.adresse) }
-                        if m.mailNamen[k.id] != nil {
-                            TextField("Name im Dashboard", text: Binding(get: { m.mailNamen[k.id] ?? "" }, set: { m.mailNamen[k.id] = String($0.prefix(20)) }))
-                        }
-                    }
-                }
-                if !m.mailProblem.isEmpty { Text(m.mailProblem).foregroundStyle(.orange) }
-            }
-            Section("Apple Health (freiwillig)") {
+            Section("2. Apple Health") {
                 Toggle("Schritte und Trainings vom iPhone mitnehmen", isOn: $m.health)
                 if !m.healthInfo.isEmpty { Text(m.healthInfo).foregroundStyle(.secondary) }
             }
-            Section("4. Fertig") {
+            Section("3. Fertig") {
                 Toggle("Beim Anmelden am Mac automatisch starten", isOn: Binding(get: { m.autostart }, set: { m.autostartSetzen($0) }))
                 HStack {
                     if m.laeuft { ProgressView().controlSize(.small); Text("Wird abgeglichen …") }
                     else if let s = m.stand { Text("Zuletzt abgeglichen um \(s.formatted(date: .omitted, time: .shortened)) Uhr") }
                     else { Text("Noch nicht abgeglichen") }
-                    Spacer(); Button("Jetzt abgleichen") { Task { await m.abgleichen(sofort: true) } }.disabled(m.email == nil || m.laeuft)
+                    Spacer(); Button("Jetzt abgleichen") { Task { await m.abgleichen() } }.disabled(m.email == nil || m.laeuft)
                 }
                 if m.stand != nil && !m.laeuft {
                     HStack { Text("Fertig. Du kannst den Helfer jetzt beenden, beim nächsten Öffnen holt er alles nach.").foregroundStyle(.secondary); Spacer(); Button("Beenden") { NSApp.terminate(nil) } }
@@ -61,10 +38,9 @@ struct Ansicht: View {
                 if !m.meldung.isEmpty { Text(m.meldung).foregroundStyle(.orange) }
             }
         }
-        .formStyle(.grouped).frame(width: 520, height: 640)
+        .formStyle(.grouped).frame(width: 520, height: 440)
         .confirmationDialog("Vom Dashboard abmelden?", isPresented: $trennen) {
-            Button("Abmelden und Termine, Mails und Pakete aus dem Dashboard entfernen", role: .destructive) { Task { await m.abmelden(datenEntfernen: true) } }
-            Button("Nur abmelden") { Task { await m.abmelden(datenEntfernen: false) } }
+            Button("Abmelden") { m.abmelden() }
             Button("Abbrechen", role: .cancel) {}
         }
     }

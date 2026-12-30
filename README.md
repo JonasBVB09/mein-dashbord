@@ -1,11 +1,9 @@
-# Dashboard
+# Gym-Dashboard
 
-Persönliches Dashboard als Web-App für Mac, iPhone und iPad. Statische Seite ohne Build-Schritt, gehostet über GitHub Pages.
+Trainingsplan, Trainingskalender, Verlauf, Wasser sowie Schritte und Trainings aus Apple Health, dazu das Wetter. Web-App für Mac, iPhone und iPad. Statische Seite ohne Build-Schritt, gehostet über GitHub Pages.
 
 - `app.js` Oberfläche, `style.css` Aussehen, `sync.js` Verschlüsselung und Abgleich über Firebase
-- `podcast.js` Podcast-Bereich mit Folgen, Themen, Notizen und Dateien
-- `woche.js` Wochenrückblick, `extras.js` Gehaltstag und Wetter (Open-Meteo)
-- `aktien.js` Beobachtungsliste mit Kursen von Alpha Vantage und Twelve Data, die Schlüssel trägt der Nutzer in der App ein
+- `woche.js` Wochenrückblick und Trainings je Woche, `extras.js` Wetter (Open-Meteo)
 - `config.js` Projektkennung von Firebase (kein Geheimnis)
 - `firestore.rules` Zugriffsregeln, müssen in Firebase eingetragen sein
 - `vendor/` Firebase JS SDK 13.5.1 (Apache-2.0), `fonts/` Figtree (OFL)
@@ -14,7 +12,7 @@ Persönliche Daten gehören nie in dieses Repository. Sicherungsdateien (`dashbo
 
 ## Mac-Helfer
 
-`mac/` enthält ein kleines Programm für die Menüleiste. Es liest Apple Kalender und Apple Mail (nur lesend), verschlüsselt Termine, Absender, Betreff und Paketstatus auf dem Mac und lädt sie in den eigenen Bereich hoch. Mailtexte und Passwörter werden nicht übertragen. Bauen: `mac/bauen.sh` auf einem Mac, oder automatisch über GitHub Actions. Tests: `node --test mac/test/mail.test.cjs` und `mac/test/pruefen.sh`.
+`mac/` enthält ein kleines Programm für die Menüleiste. Es liest nur die Health-Datei aus iCloud Drive, verschlüsselt Schritte und Trainings auf dem Mac und lädt sie in den eigenen Bereich hoch. Auf Kalender und Mail greift es seit Version 2 nicht mehr zu, und die Web-App löscht alte Einträge davon (`mac-…`, `gelesen`, `mailfilter`) aus dem Speicher. Bauen: `mac/bauen.sh` auf einem Mac, oder automatisch über GitHub Actions. Test: `mac/test/pruefen.sh`.
 
 ## Fitness aus Apple Health
 

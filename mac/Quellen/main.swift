@@ -5,7 +5,7 @@ import SwiftUI
     private var modell: Modell!, zeichen: NSStatusItem!, fenster: NSWindow?
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        // Nur eine Kopie laufen lassen, sonst fragen zwei Helfer gleichzeitig Mail ab
+        // Nur eine Kopie laufen lassen
         if let b = Bundle.main.bundleIdentifier, let a = NSRunningApplication.runningApplications(withBundleIdentifier: b).first(where: { $0 != .current }) {
             a.activate(); exit(0)
         }
@@ -37,14 +37,14 @@ import SwiftUI
         m.addItem(.separator()); m.addItem(withTitle: "Beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
-    @objc func jetzt() { Task { await modell.abgleichen(sofort: true) } }
+    @objc func jetzt() { Task { await modell.abgleichen() } }
     @objc func dashboard() { NSWorkspace.shared.open(URL(string: "https://jonasbvb09.github.io/mein-dashbord/")!) }
     @objc func zeigen() {
         if fenster == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: Ansicht(m: modell)))
             w.title = "Dashboard-Helfer"; w.styleMask = [.titled, .closable, .miniaturizable]; w.isReleasedWhenClosed = false; w.center(); fenster = w
         }
-        modell.kalenderNeu(); NSApp.activate(ignoringOtherApps: true); fenster?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true); fenster?.makeKeyAndOrderFront(nil)
     }
 }
 

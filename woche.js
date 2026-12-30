@@ -8,10 +8,10 @@ export default function woche({ list, hist, at, weights, ic, esc, nf, top_, iso,
   function data(a) {
     const end = iso(add(day(a), 6)), pre = iso(add(day(a), -1)), prev = iso(add(day(a), -7));
     const within = (t, x, y) => list(t).filter(d => d.date >= x && d.date <= y);
-    // Abgehakte Trainings und Trainings der Uhr. Dasselbe Krafttraining steht oft in beiden und zählt je Tag nur einmal.
+    // Eingetragene Trainings und Trainings der Uhr. Dasselbe Training steht oft in beiden: Krafttraining zählt je Tag einmal, ein eingetragenes Cardio ersetzt eins der Uhr.
     const done = (x, y) => {
-      const D = within('done', x, y), days = new Set(D.map(d => d.date));
-      const extra = within('wo', x, y).sort((p, q) => p.at < q.at ? -1 : 1).filter(w => !/strength|kraft/i.test(w.art) || !days.has(w.date) && days.add(w.date));
+      const D = within('done', x, y).filter(d => d.date <= today() && d.day !== 'Rest'), kraft = new Set(D.filter(d => d.day !== 'Cardio').map(d => d.date)), cardio = new Set(D.filter(d => d.day === 'Cardio').map(d => d.date));
+      const extra = within('wo', x, y).sort((p, q) => p.at < q.at ? -1 : 1).filter(w => /strength|kraft/i.test(w.art) ? !kraft.has(w.date) && kraft.add(w.date) : !cardio.delete(w.date));
       return [...D, ...extra.map(w => ({ date: w.date, day: art(w.art) }))].sort((p, q) => p.date < q.date ? -1 : p.date > q.date ? 1 : 0);
     };
     // Schritte je Tag im Schnitt, ohne den noch laufenden Tag
@@ -35,11 +35,13 @@ export default function woche({ list, hist, at, weights, ic, esc, nf, top_, iso,
   function view() {
     const a = start || auto(), d = data(a), last = a >= monday(today());
     return top_('Wochenrückblick', span(d), `<div class="r" style="gap:8px"><button class="btn" data-week="${iso(add(day(a), -7))}" aria-label="Woche zurück" style="padding:0 13px">${ic('chevron-left')}</button><button class="btn" data-week="${iso(add(day(a), 7))}" aria-label="Woche vor" style="padding:0 13px;${last ? 'opacity:.35' : ''}" ${last ? 'disabled' : ''}>${ic('chevron-right')}</button></div>`)
-      + `<div class="card solid" style="background:var(--green)">${tiles(d)}</div><div class="cols"><div class="card"><h2 class="hd">Trainings</h2>${d.done.length ? d.done.map(x => `<div class="li r sp"><b>${esc(x.day)}</b><span class="m s">${df(x.date, { weekday: 'long' })}</span></div>`).join('') : '<p class="m">In dieser Woche ist kein Training abgehakt.</p>'}</div>
-<div class="card"><h2 class="hd">Gewichte geändert</h2>${d.moved.length ? d.moved.map(x => `<div class="li r sp"><b class="el">${esc(x.n)}</b><span class="nw s"><span class="m">${nf(x.a)} auf</span> <b>${nf(x.z)} kg</b></span></div>`).join('') : '<p class="m">Bei deinen Übungen ist alles gleich geblieben.</p>'}</div></div><p class="note">Der Rückblick füllt sich selbst: aus „Training fertig“, deinen Übungsgewichten und deinem Körpergewicht im Gym-Bereich.</p>`;
+      + `<div class="card solid" style="background:var(--green)">${tiles(d)}</div><div class="cols"><div class="card"><h2 class="hd">Trainings</h2>${d.done.length ? d.done.map(x => `<div class="li r sp"><b>${esc(x.day)}</b><span class="m s">${df(x.date, { weekday: 'long' })}</span></div>`).join('') : '<p class="m">In dieser Woche ist kein Training eingetragen.</p>'}</div>
+<div class="card"><h2 class="hd">Gewichte geändert</h2>${d.moved.length ? d.moved.map(x => `<div class="li r sp"><b class="el">${esc(x.n)}</b><span class="nw s"><span class="m">${nf(x.a)} auf</span> <b>${nf(x.z)} kg</b></span></div>`).join('') : '<p class="m">Bei deinen Übungen ist alles gleich geblieben.</p>'}</div></div><p class="note">Der Rückblick füllt sich selbst: aus deinem Trainingskalender, deinen Übungsgewichten und deinem Körpergewicht.</p>`;
   }
   return {
+    // Trainings je Woche für die letzten n Wochen, älteste zuerst
+    counts: n => [...Array(n)].map((_, i) => { const a = iso(add(day(monday(today())), -7 * (n - 1 - i))); return { a, n: data(a).done.length }; }),
     view, reset: () => { start = null; }, go: d => { start = d > monday(today()) ? null : d; },
-    home() { const d = data(auto()); return `<button class="card solid wo" data-go="woche" style="background:var(--paper)"><div class="r sp hd"><div class="r" style="gap:9px">${ic('chart-column')}<h2>${d.end < today() ? 'Letzte Woche' : 'Deine Woche'}</h2></div>${ic('chevron-right')}</div>${tiles(d)}</button>`; }
+    home() { const d = data(auto()); return `<button class="card solid wo" data-go="woche" style="background:var(--paper)"><div class="r sp hd"><div class="r" style="gap:9px">${ic('chart-column')}<h2>${d.end < today() ? 'Rückblick letzte Woche' : 'Wochenrückblick'}</h2></div>${ic('chevron-right')}</div>${tiles(d)}</button>`; }
   };
 }
