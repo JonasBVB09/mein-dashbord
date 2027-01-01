@@ -22,7 +22,7 @@ export default function woche({ list, hist, at, weights, ic, esc, nf, top_, iso,
     const E = list('ex').filter(e => e.kg != null && e.start != null && e.since).map(e => ({ n: e.name, h: hist(e), weg: e.weg })), old = E.filter(e => e.h[0][0] <= pre && !(e.weg <= pre) && at(e.h, pre) > 0);
     // Übungen, die erst in dieser Woche dazukamen, werden mit ihrem Startwert verglichen
     const moved = E.filter(e => e.h[0][0] <= end).map(e => ({ n: e.n, a: at(e.h, pre), z: at(e.h, end) })).filter(e => e.a !== e.z).sort((p, q) => q.z - q.a - (p.z - p.a));
-    return { a, end, done: done(a, end), was: done(prev, pre).length, now, before, prev, moved, steps: walk(a, end), stepsWas: walk(prev, pre), power: old.length ? old.reduce((s, e) => s + at(e.h, end) / at(e.h, pre) - 1, 0) / old.length * 100 : null };
+    return { a, end, done: done(a, end), was: done(prev, pre).length, now, before, prev, moved, steps: walk(a, end), stepsWas: walk(prev, pre), power: old.length ? old.reduce((s, e) => s + (at(e.h, end) || at(e.h, pre)) / at(e.h, pre) - 1, 0) / old.length * 100 : null };
   }
   function tiles(d) {
     const n = d.done.length, live = d.end >= today() && d.a <= today(), dn = n - d.was;

@@ -38,9 +38,10 @@ const mid=(h,d)=>{const i=h.findIndex(x=>x[0]>=d);if(i<0)return h.at(-1)[1];if(i
 const weights=()=>list('kg').map(w=>[w.date,w.kg]).sort((a,b)=>a[0]<b[0]?-1:1);
 // Jede Übung zählt gleich viel. Von Tag zu Tag kommt der Durchschnitt der Änderungen dazu, gerechnet über die Übungen, die es gerade gibt.
 // Eine neue oder entfernte Übung ändert deshalb nur, was danach kommt, und die Kurve springt nicht.
+// Zu 0 kg (ohne Zusatzgewicht) gibt es keine Prozentzahl, der Schritt von oder auf 0 zählt deshalb nicht.
 function kraft(E,D,k0){
   const L=E.map(e=>({...e,z:at(e.h,D[k0])||e.h.find(x=>x[1]>0)?.[1]})).filter(e=>e.z>0);let s=0;
-  return D.map((b,i)=>{if(i<k0)return null;if(i===k0)return 0;const a=D[i-1],A=L.filter(e=>e.h[0][0]<=a&&!(e.weg<b));if(A.length)s+=A.reduce((t,e)=>t+(at(e.h,b)-at(e.h,a))/e.z,0)/A.length*100;return s})}
+  return D.map((b,i)=>{if(i<k0)return null;if(i===k0)return 0;const a=D[i-1],A=L.filter(e=>e.h[0][0]<=a&&!(e.weg<b));if(A.length)s+=A.reduce((t,e)=>t+((at(e.h,b)||at(e.h,a)||e.z)-(at(e.h,a)||at(e.h,b)||e.z))/e.z,0)/A.length*100;return s})}
 function curve(){
   const E=list('ex').filter(e=>e.kg!=null&&e.start!=null).map(e=>({h:hist(e),weg:e.weg})),W=weights(),all=[...new Set([...E.flatMap(e=>e.h),...W].map(x=>x[0]))].sort();
   if(all.length<2){const K=[0,.9,1.6,2.1,3.4,4,5.3,5.8,7.2,8.3,9,10.7,11.9],B=[0,.2,.1,.4,.6,.5,.9,1,1.3,1.4,1.6,1.8,2];return{demo:1,D:K.map((_,i)=>iso(add(new Date(),7*(i-12)))),K,B}}
@@ -69,7 +70,9 @@ function delPast(id){
   toast('Eintrag gelöscht',()=>{save(id,l);if(e)save(l.ex,e)})}
 function draw(el){
   const c=curve(),w=el.clientWidth,h=el.clientHeight,l=50,rr=10,t=30,b=26;if(!w)return;
-  const V=[...(c.K||[]),...(c.B||[]),0].filter(v=>v!=null);let lo=Math.min(...V),hi=Math.max(...V,lo+2);const step=[1,2,5,10,20,50,100].find(s=>(hi-lo)/s<=4)||200;lo=Math.floor(lo/step)*step;const bl=c.B?.at(-1),fall=c.B&&bl<Math.max(...c.B)-.3&&!(c.K&&c.K.at(-1)<bl);if(fall&&(bl-lo)*(h-t-b)/(hi-lo)<30)lo-=step;
+  const V=[...(c.K||[]),...(c.B||[]),0].filter(v=>v!=null);let lo=Math.min(...V),hi=Math.max(...V,lo+2);const step=[1,2,5,10,20,50,100].find(s=>(hi-lo)/s<=4)||200;lo=Math.floor(lo/step)*step;const bl=c.B?.at(-1),kl=c.K?.at(-1),fall=c.B&&bl<Math.max(...c.B)-.3&&!(kl<bl),px=v=>v*(h-t-b)/(hi-lo);
+  // Steht eine Beschriftung unter ihrer Linie, braucht sie Platz über dem Datum
+  if((fall||c.K&&c.B&&px(Math.abs(kl-bl))<40)&&px(Math.min(bl,kl??bl)-lo)<30)lo-=step;
   const n=Math.max(1,diff(c.D[0],c.D.at(-1))),X=i=>l+diff(c.D[0],c.D[i])*(w-l-rr)/n,Y=v=>h-b-(v-lo)*(h-t-b)/(hi-lo),P=A=>A.map((v,i)=>v==null?'':`${X(i)},${Y(v)}`).join(' '),fr=Math.max(c.k0||0,c.w0||0);
   let o='';for(let v=lo;v<=hi+.01;v+=step)o+=`<path d="M${l} ${Y(v)}H${w-rr}" stroke="#17181b" stroke-opacity=".18"/><text x="0" y="${Y(v)+5}" opacity=".8">${v>0?'+':v<0?'−':''}${Math.abs(v)} %</text>`;
   if(c.K&&c.B)o+=`<polygon points="${P(c.K.map((v,i)=>i<fr?null:v))} ${c.B.map((v,i)=>i<fr?'':`${X(i)},${Y(v)}`).reverse().join(' ')}" fill="#fff" fill-opacity=".34"/>`;
@@ -87,7 +90,8 @@ function draw(el){
   el.onpointerleave=()=>G.innerHTML='';
 }
 // Körpergewicht in kg über den gewählten Zeitraum. Der letzte Wert davor wird als Startpunkt mitgenommen.
-const zielKg=()=>S.zielkg?.kg; // Zielgewicht: zielkg {t:'zielkg',kg}
+const zielKg=()=>S.zielkg?.kg; // Zielgewicht: zielkg {t:'zielkg',kg,ab}, ab ist das Gewicht, von dem aus der Fortschritt zählt
+const zielAb=()=>S.zielkg?.ab??weights()[0]?.[1],amZiel=(a,n,z)=>a>z?n<=z:a<z?n>=z:n===z;
 const wPts=()=>{const from=iso(add(new Date(),-range)),W=weights(),i=W.findIndex(w=>w[0]>=from);return i<0?[]:W.slice(Math.max(0,i-1))};
 function drawKg(el){
   const P=wPts(),w=el.clientWidth,h=el.clientHeight,l=50,rr=14,t=30,b=26;if(!w||P.length<2)return;
@@ -100,9 +104,9 @@ function drawKg(el){
   el.onpointermove=ev=>{const x=ev.clientX-el.getBoundingClientRect().left,p=P.reduce((a,q)=>Math.abs(X(q)-x)<Math.abs(X(a)-x)?q:a),s=`${dl(p[0])}, ${nf(p[1],1)} kg`,bw=s.length*7.4+20,bx=Math.max(0,Math.min(w-bw,X(p)-bw/2));
     G.innerHTML=`<path d="M${X(p)} ${t-4}V${h-b}" stroke="var(--mut)"/><circle cx="${X(p)}" cy="${Y(p[1])}" r="5" fill="var(--ink)"/><rect x="${bx}" y="-4" width="${bw}" height="28" rx="9" fill="var(--ink)"/><text x="${bx+bw/2}" y="15" text-anchor="middle" fill="var(--dk)">${s}</text>`};
   el.onpointerleave=()=>G.innerHTML=''}
-// Fortschritt vom ersten eingetragenen Gewicht bis zum Ziel, egal ob es nach unten oder oben geht
-function zielText(){const z=zielKg(),W=weights();if(z==null||!W.length)return'';const a=W[0][1],n=W.at(-1)[1],rest=Math.abs(n-z),da=a===z||(a>z?n<=z:n>=z);
-  return`<div style="margin-bottom:16px"><div class="r sp" style="margin-bottom:8px"><b>${da?'Zielgewicht erreicht':`Noch ${nf(rest,1)} kg bis ${nf(z,1)} kg`}</b>${da?ic('check'):`<span class="m s nw">Start ${nf(a,1)} kg</span>`}</div><div class="mt gz"><i style="width:${da?100:Math.max(0,Math.min(100,(a-n)/(a-z)*100))}%"></i></div></div>`}
+// Fortschritt vom Startgewicht (ohne ab das erste eingetragene) bis zum Ziel, egal ob es nach unten oder oben geht
+function zielText(){const z=zielKg(),W=weights();if(z==null||!W.length)return'';const a=zielAb(),n=W.at(-1)[1],rest=Math.abs(n-z),da=amZiel(a,n,z);
+  return`<div style="margin-bottom:16px"><div class="r sp" style="margin-bottom:8px"><b>${da?'Zielgewicht erreicht':`Noch ${nf(rest,1)} kg bis ${nf(z,1)} kg`}</b>${da?ic('check'):`<span class="m s nw">Start ${nf(a,1)} kg</span>`}</div><div class="mt gz"><i style="width:${da?100:a===z?0:Math.max(0,Math.min(100,(a-n)/(a-z)*100))}%"></i></div></div>`}
 const paint=e=>{(e.classList.contains('kgc')?drawKg:draw)(e);e._go=()=>paint(e);motion.chart(e)},ro=new ResizeObserver(es=>es.forEach(e=>paint(e.target)));
 
 // Fitness: Schritte und Trainings aus Apple Health, gelesen von health/health.js
@@ -217,13 +221,13 @@ verlauf(){
 <h2 style="font-size:22px;margin-top:6px">Übungen</h2>${up.length?`<div class="cols">${up.map(({e,h})=>`<button class="card" data-form="ex" data-id="${e.id}"><div class="r sp"><b class="el">${esc(e.name)}</b><span class="m s">${e.day}</span></div><div class="r sp" style="margin-top:4px"><span style="font-size:28px;font-weight:770;letter-spacing:-.03em" class="nw">${nf(e.kg)} kg</span>${gain(e)}</div>${mini(h)}</button>`).join('')}</div>`:''}
 ${same.length?`<div class="card"><b>${up.length?'Noch unverändert':'Noch keine Steigerung eingetragen'}</b><p class="m s" style="margin-top:4px">Sobald du bei einer Übung ein neues Gewicht einträgst, bekommt sie ihre eigene Kurve.</p><div class="same">${same.map(({e})=>`<button class="li r sp" data-form="ex" data-id="${e.id}"><span class="el">${esc(e.name)}</span><b class="nw">${nf(e.kg)} kg</b></button>`).join('')}</div></div>`:up.length?'':wait()}`},
 fitness(){
-  const T=today(),t=steps(T),mo=monday(),W=wos(),K=W.filter(w=>w.date>=mo),n=frange,D=[...Array(n)].map((_,i)=>steps(iso(add(new Date(),-i)))?.n).filter(v=>v!=null),hit=D.filter(v=>v>=goal()).length;
+  const T=today(),t=steps(T),mo=monday(),W=wos(),K=W.filter(w=>w.date>=mo),n=frange,D=[...Array(n)].map((_,i)=>steps(iso(add(new Date(),-i)))?.n).filter(v=>v!=null),hit=D.filter(v=>v>=goal()).length,voll=D.length>1&&t?D.slice(1):D; // Schnitt ohne den laufenden Tag
   const imp=`<label class="btn" style="margin:0;font-size:16px;color:inherit;cursor:pointer">Datei einlesen<input id="himp" type="file" accept="text/plain,.txt" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0"></label>`;
   const T0=top_('Health',hasFit()?['Aus Apple Health',fitStand()].filter(Boolean).join(', '):'Schritte und Trainings aus Apple Health',`<button class="btn" data-form="ziel">Ziel ändern</button>`);
   if(!hasFit())return T0+(st==='ok'?`<div class="card"><h2>Noch keine Daten</h2><p class="m" style="margin:8px 0 16px;max-width:60ch">Ein Kurzbefehl auf deinem iPhone legt Schritte und Trainings als Datei in iCloud Drive ab, der Helfer am Mac holt sie von dort ab. Zum Ausprobieren kannst du die Datei auch selbst auswählen.</p>${imp}</div>`:`<div class="card">${wait()}</div>`);
   const sum=k=>K.reduce((a,w)=>a+(w[k]||0),0),fact=(v,l)=>`<div><div class="nw" style="font-size:28px;font-weight:770;letter-spacing:-.03em">${v}</div><div class="s m" style="font-weight:600">${l}</div></div>`;
   return T0+`<div class="card solid" style="background:var(--pink)"><h2>Schritte heute</h2><div class="big" style="font-size:clamp(56px,8vw,84px);margin:12px 0 10px">${t?int(t.n):'–'}</div><div class="r sp" style="font-weight:650;margin-bottom:12px"><span>${goalText(t?.n)}</span><span class="nw">Ziel ${int(goal())}</span></div>${meter((t?.n||0)/goal())}</div>
-<div class="fcols"><div class="card"><div class="r sp" style="flex-wrap:wrap;margin-bottom:16px"><h2>Schritte</h2><div class="chips">${[[7,'7 Tage'],[30,'30 Tage']].map(([d,l])=>`<button data-frange="${d}" aria-pressed="${d===n}">${l}</button>`).join('')}</div></div>${bars(n)}<div class="r" style="gap:30px;margin-top:20px">${fact(D.length?int(D.reduce((a,b)=>a+b,0)/D.length):'–','im Schnitt am Tag')}${fact(`${hit} von ${D.length}`,D.length===1?'Tag mit Ziel':'Tagen mit Ziel')}</div></div>
+<div class="fcols"><div class="card"><div class="r sp" style="flex-wrap:wrap;margin-bottom:16px"><h2>Schritte</h2><div class="chips">${[[7,'7 Tage'],[30,'30 Tage']].map(([d,l])=>`<button data-frange="${d}" aria-pressed="${d===n}">${l}</button>`).join('')}</div></div>${bars(n)}<div class="r" style="gap:30px;margin-top:20px">${fact(voll.length?int(voll.reduce((a,b)=>a+b,0)/voll.length):'–','im Schnitt am Tag')}${fact(`${hit} von ${D.length}`,D.length===1?'Tag mit Ziel':'Tagen mit Ziel')}</div></div>
 <div class="card"><h2>Trainings</h2><div class="r" style="gap:30px;margin:14px 0 16px">${fact(K.length,'diese Woche')}${K.length?fact(dur(sum('min')),'Dauer'):''}${sum('kcal')?fact(int(sum('kcal')),'kcal'):''}</div>${W.slice(0,12).map(w=>`<div class="li"><div class="r sp"><b class="el">${esc(art(w.art))}</b><span class="m s nw">${ago(w.date)}, ${w.at}</span></div><div class="m s">${woFacts(w)}</div></div>`).join('')||none('Trainings von deiner Apple Watch erscheinen hier.')}</div></div>
 <div class="r" style="flex-wrap:wrap">${imp}<span class="note g" style="min-width:220px">Neue Daten kommen an, wenn dein Mac an ist. Die Health-Datei kannst du auch selbst einlesen.</span></div>`},
 mehr(){return top_('Mehr','Weitere Bereiche')+'<div class="more">'+[['woche','Woche','chart-column','green','Dein Rückblick']].map(a=>`<button class="card solid r" data-go="${a[0]}" style="background:var(--${a[3]})">${ic(a[2])}<span class="g"><b style="font-size:22px">${a[1]}</b><br>${a[4]}</span></button>`).join('')+`</div><div class="card"><h2>Konto und Sicherung</h2><div class="li" style="margin-top:12px">${st==='ok'?(sync.pending?(navigator.onLine?'Wird gerade abgeglichen …':'Änderungen warten auf Internet.'):sync.fromCache?'Offline, du siehst den letzten Stand.':'Alles abgeglichen.'):'Kein Abgleich.'}</div><button class="li" data-form="profil">Name: <b>${esc(S.profil?.name)||'eintragen'}</b></button><button class="li" data-form="zielkg">Zielgewicht: <b>${zielKg()==null?'eintragen':nf(zielKg(),1)+' kg'}</b></button><button class="li" data-form="ort">Wetter: <b>${esc(S.ort?.name)||'Ort eintragen'}</b></button><button class="li" data-export>Sicherung als Datei speichern<br><span class="m s">Die Datei ist nicht verschlüsselt. Bewahre sie sicher auf.</span></button><label class="li" style="margin:0;font-size:16px;color:inherit;cursor:pointer">Sicherung einlesen<input id="imp" type="file" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0"></label><button class="li" data-form="pw">Passwort ändern</button><button class="li" data-out style="color:var(--coral);font-weight:650">Auf diesem Gerät abmelden</button></div>`}};
@@ -262,7 +266,9 @@ $('d').addEventListener('submit',ev=>{ev.preventDefault();
   if(f.k==='tag'){const d=f.day;saveNote(d);close();return toast('Notiz gespeichert')}if(f.k==='pw')return newPass(err);
   if(f.k==='ort')return findPlace(g('name'),err);
   if(f.k==='ziel'){const n=+g('steps').replace(/\D/g,'');if(n<500||n>100000)return err('Bitte gib eine Zahl zwischen 500 und 100.000 ein.');close();save('ziel',{t:'ziel',steps:n});return toast('Schrittziel gespeichert')}
-  if(f.k==='zielkg'){if(!kg||kg<30||kg>300)return err('Bitte gib dein Zielgewicht in kg ein.');close();save('zielkg',{t:'zielkg',kg});return toast('Zielgewicht gespeichert')}
+  if(f.k==='zielkg'){if(!kg||kg<30||kg>300)return err('Bitte gib dein Zielgewicht in kg ein.');const n=lastW()?.[1],a=zielAb();close();
+    // Läge das neue Ziel schon hinter dem Startgewicht, beginnt der Weg dorthin beim jetzigen Gewicht
+    save('zielkg',{t:'zielkg',kg,...(a==null?{}:{ab:amZiel(a,n,kg)?n:a})});return toast('Zielgewicht gespeichert')}
   if(f.k==='kg'){if(!kg||kg<30||kg>300)return err('Bitte gib dein Gewicht in kg ein.');if(!g('date')||g('date')>today())return err('Bitte wähle ein Datum bis heute.');close();save('kg-'+g('date'),{t:'kg',date:g('date'),kg});toast(nf(kg)+' kg gespeichert')}
   else if(!g('name'))return err('Bitte gib einen Namen ein.');
   else if(f.k==='ex'){if(g('kg')&&(kg==null||kg<0))return err('Bitte gib das Gewicht als Zahl ein.');const id=f.id||'ex-'+uid(),was=o?.kg,n={...(o||{t:'ex',day:f.day,ord:Date.now()}),name:g('name'),kg,sets:g('sets'),reps:g('reps'),note:g('note'),mus:g('mus')};
@@ -282,9 +288,13 @@ async function newPass(err){
   try{await changePassword(o,n);if(b.isConnected)close();toast('Passwort geändert')}
   catch(e){const t=e?.code==='auth/invalid-credential'||e?.code==='auth/wrong-password'?'Das bisherige Passwort stimmt nicht.':problem(e);if(b.isConnected){err(t);b.disabled=false;b.textContent='Speichern'}else toast(t)}}
 
+// Nur ein Tipp neben das Fenster schließt es, nicht einer auf seinen Rand und nicht das Ende einer Textmarkierung
+let neben=false;$('d').addEventListener('pointerdown',ev=>{const r=$('d').getBoundingClientRect();neben=ev.target===$('d')&&(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)});
 document.addEventListener('click',ev=>{
-  if(ev.target===$('d'))return close();
+  if(ev.target===$('d'))return neben&&close();
   const b=ev.target.closest('button');if(!b)return;const a=b.dataset;
+  // Ohne den echten Stand würde ein Eintrag ihn überschreiben, zum Beispiel 1,5 Liter Wasser mit 0,5
+  if(st!=='ok'&&(a.form||a.done||a.trink||a.uhr))return toast(st==='off'?'Der Speicher ist gerade nicht erreichbar. Lade die Seite neu.':'Deine Daten werden noch geladen, einen Moment');
   if(a.go){if(location.hash.slice(1)===a.go)go(a.go);else location.hash=a.go}
   else if(a.form)open({k:a.form,id:a.id,day:a.new});
   else if('close'in a)close();
@@ -305,14 +315,17 @@ document.addEventListener('click',ev=>{
   else if(a.uhr)answer(a.uhr,a.als);
   else if(a.trink){const id='wasser-'+today(),l=Math.max(0,Math.round((water()+ +a.trink)*10)/10);save(id,l?{t:'wasser',date:today(),l}:null)}
   else if(a.mon){mon=+a.mon?mon+ +a.mon:0;render()}
-  else if(a.done){const id='done-'+today(),old=S[id]||null;gday=a.done; // je Tag ein Training, ein anderer Trainingstag ersetzt das bisherige
-    if(old?.day===a.done){save(id,null);toast(a.done+' ist nicht mehr abgehakt',()=>save(id,old))}
-    else{save(id,{t:'done',date:today(),day:a.done});motion.bilanz(abschluss(a.done),()=>toast(old?`${a.done} statt ${old.day} ist erledigt`:a.done+' ist erledigt',()=>save(id,old)))}}
+  else if(a.done){const id='done-'+today(),old=S[id]||null,cardio=old?.day==='Cardio'||old?.cardio;gday=a.done; // je Tag ein Trainingstag, ein anderer ersetzt ihn. Cardio vom selben Tag bleibt stehen
+    if(old?.day===a.done){save(id,cardio?{t:'done',date:today(),day:'Cardio'}:null);toast(a.done+' ist nicht mehr abgehakt',()=>save(id,old))}
+    else{save(id,{t:'done',date:today(),day:a.done,...(cardio?{cardio:true}:{})});motion.bilanz(abschluss(a.done),()=>toast(old&&old.day!=='Cardio'?`${a.done} statt ${old.day} ist erledigt`:a.done+' ist erledigt',()=>save(id,old)))}}
   else if(a.frange){frange=+a.frange;render()}
   else if(a.range){range=+a.range;render()}
   else if(a.gday){gday=a.gday;render()}
 });
-setInterval(()=>{if(!form&&!document.hidden&&(view==='heute'||view==='fitness'))render()},60000);
+// Jede Minute und beim Zurückkommen auffrischen. Hat ein neuer Tag begonnen, gilt das für jeden Bereich. Ohne Anmeldung steht hier das Anmeldefeld.
+let heut=today();
+const wach=()=>{if(!db||form||document.hidden||!(view==='heute'||view==='fitness'||heut!==today()))return;heut=today();motion.ruhe(render)};
+setInterval(wach,60000);document.addEventListener('visibilitychange',wach);
 
 
 async function healthFile(ev){
