@@ -1,5 +1,5 @@
 // Wochenrückblick: rechnet nur aus vorhandenen Einträgen (done, kg, ex, log und aus Apple Health steps, wo), speichert selbst nichts.
-export default function woche({ list, hist, at, weights, ic, esc, nf, top_, iso, add, day, diff, today, df, art = x => x }) {
+export default function woche({ list, hist, at, weights, ic, esc, nf, top_, iso, add, day, diff, today, df, art = x => x, klasse }) {
   const monday = d => iso(add(day(d), -((day(d).getDay() + 6) % 7)));
   let start = null; // Montag der gewählten Woche, null = automatisch
   // Montags gibt es noch nichts zu sehen, deshalb dann die letzte Woche
@@ -9,25 +9,26 @@ export default function woche({ list, hist, at, weights, ic, esc, nf, top_, iso,
     const end = iso(add(day(a), 6)), pre = iso(add(day(a), -1)), prev = iso(add(day(a), -7));
     const within = (t, x, y) => list(t).filter(d => d.date >= x && d.date <= y);
     // Eingetragene Trainings und Trainings der Uhr. Dasselbe Training steht oft in beiden: Krafttraining zählt je Tag einmal, ein eingetragenes Cardio ersetzt eins der Uhr.
+    // Was klasse() als '' einstuft (Spaziergang, Aufwärmen, abgelehnt), zählt nicht.
     const done = (x, y) => {
-      const D = within('done', x, y).filter(d => d.date <= today() && d.day !== 'Rest'), kraft = new Set(D.filter(d => d.day !== 'Cardio').map(d => d.date)), cardio = new Set(D.filter(d => d.day === 'Cardio').map(d => d.date));
-      const extra = within('wo', x, y).sort((p, q) => p.at < q.at ? -1 : 1).filter(w => /strength|kraft/i.test(w.art) ? !kraft.has(w.date) && kraft.add(w.date) : !cardio.delete(w.date));
+      const D = within('done', x, y).filter(d => d.date <= today() && d.day !== 'Rest').flatMap(d => d.cardio ? [d, { ...d, day: 'Cardio' }] : [d]), kraft = new Set(D.filter(d => d.day !== 'Cardio').map(d => d.date)), cardio = new Set(D.filter(d => d.day === 'Cardio').map(d => d.date));
+      const extra = within('wo', x, y).sort((p, q) => p.at < q.at ? -1 : 1).filter(w => { const k = klasse(w); return k === 'kraft' ? !kraft.has(w.date) && kraft.add(w.date) : k && !cardio.delete(w.date); });
       return [...D, ...extra.map(w => ({ date: w.date, day: art(w.art) }))].sort((p, q) => p.date < q.date ? -1 : p.date > q.date ? 1 : 0);
     };
     // Schritte je Tag im Schnitt, ohne den noch laufenden Tag
     const walk = (x, y) => { const L = within('steps', x, y).filter(s => s.date < today()); return L.length ? L.reduce((s, e) => s + e.n, 0) / L.length : null; };
     const W = weights(), now = W.filter(w => w[0] >= a && w[0] <= end).at(-1), before = W.filter(w => w[0] < a).at(-1);
-    // Kraft: nur Übungen, die es vor dieser Woche schon gab, sonst zählt eine neue Übung als Steigerung
-    const E = list('ex').filter(e => e.kg != null && e.start != null && e.since).map(e => ({ n: e.name, h: hist(e) })), old = E.filter(e => e.h[0][0] <= pre), sum = d => old.reduce((s, e) => s + at(e.h, d), 0);
+    // Kraft: durchschnittliche Steigerung je Übung wie in der Formkurve, nur für Übungen, die es vor dieser Woche schon gab
+    const E = list('ex').filter(e => e.kg != null && e.start != null && e.since).map(e => ({ n: e.name, h: hist(e), weg: e.weg })), old = E.filter(e => e.h[0][0] <= pre && !(e.weg <= pre) && at(e.h, pre) > 0);
     // Übungen, die erst in dieser Woche dazukamen, werden mit ihrem Startwert verglichen
     const moved = E.filter(e => e.h[0][0] <= end).map(e => ({ n: e.n, a: at(e.h, pre), z: at(e.h, end) })).filter(e => e.a !== e.z).sort((p, q) => q.z - q.a - (p.z - p.a));
-    return { a, end, done: done(a, end), was: done(prev, pre).length, now, before, prev, moved, steps: walk(a, end), stepsWas: walk(prev, pre), power: old.length ? sum(end) - sum(pre) : null, base: old.length ? sum(pre) : null };
+    return { a, end, done: done(a, end), was: done(prev, pre).length, now, before, prev, moved, steps: walk(a, end), stepsWas: walk(prev, pre), power: old.length ? old.reduce((s, e) => s + at(e.h, end) / at(e.h, pre) - 1, 0) / old.length * 100 : null };
   }
   function tiles(d) {
     const n = d.done.length, live = d.end >= today() && d.a <= today(), dn = n - d.was;
     const t = [String(n), n === 1 ? 'Training' : 'Trainings', !d.was && !n ? 'in der Vorwoche auch keins' : dn === 0 ? 'wie in der Vorwoche' : dn > 0 ? `${dn} mehr als in der Vorwoche` : live ? `Vorwoche: ${d.was}` : `${-dn} weniger als in der Vorwoche`];
     const g = d.now ? [nf(d.now[1], 1) + ' kg', 'Gewicht', d.before ? `${signed(Math.round((d.now[1] - d.before[1]) * 10) / 10, 1, ' kg')} ${d.before[0] >= d.prev ? 'zur Vorwoche' : 'seit ' + df(d.before[0], { day: 'numeric', month: 'long' })}` : 'erster Eintrag'] : ['–', 'Gewicht', 'nicht gewogen'];
-    const k = d.power != null ? [d.base ? signed(Math.round(d.power / d.base * 1000) / 10, 1, ' %') : '–', 'Kraft', d.power ? signed(d.power, 2, ' kg') + ' zur Vorwoche' : 'wie in der Vorwoche'] : ['–', 'Kraft', 'Vergleich ab nächster Woche'];
+    const k = d.power != null ? [signed(Math.round(d.power * 10) / 10, 1, ' %'), 'Kraft', d.power ? 'im Schnitt je Übung' : 'wie in der Vorwoche'] : ['–', 'Kraft', 'Vergleich ab nächster Woche'];
     const s = d.steps == null && d.stepsWas == null ? null : [d.steps == null ? '–' : nf(d.steps, 0), 'Schritte am Tag', d.steps == null ? 'noch kein ganzer Tag' : d.stepsWas == null ? 'im Schnitt' : signed(Math.round(d.steps - d.stepsWas), 0, ' zur Vorwoche')];
     return `<div class="wt ${s ? 'four' : ''}">${[t, g, k, s].filter(Boolean).map(([v, l, s]) => `<div><div class="s" style="font-weight:650">${l}</div><div class="wv">${v}</div><div class="s m">${s}</div></div>`).join('')}</div>`;
   }

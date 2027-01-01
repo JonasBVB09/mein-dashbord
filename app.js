@@ -12,7 +12,7 @@ const DAYS=['Push','Pull','Beine'],ARTEN_TAG=[...DAYS,'Cardio','Rest'],TAGFARBE=
 const AREAS=[['heute','Heute','house','paper'],['gym','Training','dumbbell','green'],['kalender','Kalender','calendar-days','coral'],['verlauf','Verlauf','chart-line','blue'],['fitness','Health','activity','pink'],['woche','Woche','chart-column','green','desk'],['mehr','Mehr','ellipsis','paper']];
 
 let sync={},S={},db=null,st='load',view='heute',sub='',gday=null,mon=0,range=125,frange=7,form=null,tt;
-const list=t=>Object.entries(S).filter(([,v])=>v.t===t).map(([id,v])=>({id,...v})),exs=d=>list('ex').filter(e=>!d||e.day===d).sort((a,b)=>a.ord-b.ord);
+const list=t=>Object.entries(S).filter(([,v])=>v.t===t).map(([id,v])=>({id,...v})),exs=d=>list('ex').filter(e=>!e.weg&&(!d||e.day===d)).sort((a,b)=>a.ord-b.ord);
 const toast=(t,undo)=>{clearTimeout(tt);$('toast').innerHTML=`<span>${esc(t)}</span>`+(undo?'<button class="btn d" id="undo" style="min-height:38px">Rückgängig</button>':'<i></i>');$('toast').hidden=false;if(undo)$('undo').onclick=()=>{undo();$('toast').hidden=true};tt=setTimeout(()=>$('toast').hidden=true,undo?7000:3500)};
 // Eigene Änderungen haben 3 Sekunden Vorrang, weil der Abgleich kurz noch den alten Stand liefern kann. Danach gilt der Speicher.
 const q={},mine={};let raw={};
@@ -26,25 +26,31 @@ function save(id,v){ // v === null löscht; ein Schreibvorgang je Dokument zur Z
 }
 const del=(id,t)=>{const old=S[id];save(id,null);toast(t,()=>save(id,old))};
 
-// Formkurve: Summe aller Trainingsgewichte und Körpergewicht, jeweils in Prozent seit Beginn des Zeitraums
+// Formkurve: durchschnittliche Steigerung je Übung und Körpergewicht, jeweils in Prozent seit Beginn des Zeitraums
+// Entfernte Übungen bleiben mit weg:<Datum> gespeichert, damit ihr Anteil an der Kurve erhalten bleibt. exs() lässt sie aus.
 // Eine Änderung noch am ersten Tag zählt als Fortschritt, der Startwert rückt dann auf den Tag davor
 function hist(e){const L=list('log').filter(l=>l.ex===e.id),h={};h[L.some(l=>l.date===e.since&&l.kg!==e.start)?iso(add(day(e.since),-1)):e.since]=e.start;for(const l of L)h[l.date]=l.kg;return Object.entries(h).sort((a,b)=>a[0]<b[0]?-1:1)}
 const at=(h,d)=>{let v=h[0][1];for(const[x,k]of h)if(x<=d)v=k;return v};
 const mid=(h,d)=>{const i=h.findIndex(x=>x[0]>=d);if(i<0)return h.at(-1)[1];if(i===0||h[i][0]===d)return h[i][1];const[a,b]=[h[i-1],h[i]];return a[1]+(b[1]-a[1])*diff(a[0],d)/diff(a[0],b[0])};
 const weights=()=>list('kg').map(w=>[w.date,w.kg]).sort((a,b)=>a[0]<b[0]?-1:1);
+// Jede Übung zählt gleich viel. Von Tag zu Tag kommt der Durchschnitt der Änderungen dazu, gerechnet über die Übungen, die es gerade gibt.
+// Eine neue oder entfernte Übung ändert deshalb nur, was danach kommt, und die Kurve springt nicht.
+function kraft(E,D,k0){
+  const L=E.map(e=>({...e,z:at(e.h,D[k0])||e.h.find(x=>x[1]>0)?.[1]})).filter(e=>e.z>0);let s=0;
+  return D.map((b,i)=>{if(i<k0)return null;if(i===k0)return 0;const a=D[i-1],A=L.filter(e=>e.h[0][0]<=a&&!(e.weg<b));if(A.length)s+=A.reduce((t,e)=>t+(at(e.h,b)-at(e.h,a))/e.z,0)/A.length*100;return s})}
 function curve(){
-  const E=exs().filter(e=>e.kg!=null&&e.start!=null).map(hist),W=weights(),all=[...new Set([...E.flat(),...W].map(x=>x[0]))].sort();
+  const E=list('ex').filter(e=>e.kg!=null&&e.start!=null).map(e=>({h:hist(e),weg:e.weg})),W=weights(),all=[...new Set([...E.flatMap(e=>e.h),...W].map(x=>x[0]))].sort();
   if(all.length<2){const K=[0,.9,1.6,2.1,3.4,4,5.3,5.8,7.2,8.3,9,10.7,11.9],B=[0,.2,.1,.4,.6,.5,.9,1,1.3,1.4,1.6,1.8,2];return{demo:1,D:K.map((_,i)=>iso(add(new Date(),7*(i-12)))),K,B}}
   const from=iso(add(new Date(),-range)),D=[...new Set([from>all[0]?from:all[0],...all.filter(d=>d>from),today()])].sort();
-  const sum=d=>E.reduce((a,h)=>a+at(h,d),0),rel=(f,i=0)=>{const z=f(D[i]);return D.map((d,j)=>j<i?null:z?(f(d)/z-1)*100:0)};
+  const rel=(f,i=0)=>{const z=f(D[i]);return D.map((d,j)=>j<i?null:z?(f(d)/z-1)*100:0)};
   // Kraft beginnt erst am Tag des ersten Trainingseintrags, davor gibt es keine Werte
-  const k0=E.length?D.findIndex(d=>d>=E.map(h=>h[0][0]).sort()[0]):0,w0=W.length?D.findIndex(d=>d>=W[0][0]):0,B=W.length?rel(d=>mid(W,d),w0):null,K=E.length?rel(sum,k0):null,n=D.length-1;
-  const Ka=K&&D.map((d,i)=>i<k0?null:sum(d)),Ba=B&&D.map((d,i)=>i<w0?null:mid(W,d));
-  return{D,K,B,k0,w0,Ka,Ba,dK:K&&k0<n?Ka[n]-Ka[k0]:null,dB:B&&w0<n?Ba[n]-Ba[w0]:null,grow:K&&k0<n?(B&&w0<=k0?((sum(D[n])/sum(D[k0]))/(mid(W,D[n])/mid(W,D[k0]))-1)*100:K[n]):null,both:B&&w0<=k0}
+  const k0=E.length?D.findIndex(d=>d>=E.map(e=>e.h[0][0]).sort()[0]):0,w0=W.length?D.findIndex(d=>d>=W[0][0]):0,B=W.length?rel(d=>mid(W,d),w0):null,K=E.length?kraft(E,D,k0):null,n=D.length-1;
+  const Ba=B&&D.map((d,i)=>i<w0?null:mid(W,d));
+  return{D,K,B,k0,w0,Ba,dK:K&&k0<n?K[n]:null,dB:B&&w0<n?Ba[n]-Ba[w0]:null,grow:K&&k0<n?(B&&w0<=k0?((1+K[n]/100)/(mid(W,D[n])/mid(W,D[k0]))-1)*100:K[n]):null,both:B&&w0<=k0}
 }
 const r1=n=>Math.round(n*10)/10,kgd=n=>n==null||!r1(n)?'':` ${n>0?'+':'−'}${nf(Math.abs(n),1)} kg`;
 const arr=n=>`<svg class="i ar" viewBox="0 0 24 24" role="img" aria-label="${n>0?'gestiegen um':'gesunken um'}"><path d="${n>0?'M12 20V4M5 11l7-7 7 7':'M12 4v16M5 13l7 7 7-7'}"/></svg>`;
-const stat=(l,d,from,now)=>`<div><b>${l}</b><div class="big r" style="font-size:46px;gap:6px;margin:6px 0 5px">${d!=null&&r1(d)?arr(d)+nf(Math.abs(d),1)+' kg':now}</div><div class="s" style="font-weight:600">${d!=null&&r1(d)?`jetzt ${now}, seit ${df(from,{day:'numeric',month:'long'})}`:d!=null?'unverändert seit '+df(from,{day:'numeric',month:'long'}):now==='Offen'?'Noch nichts eingetragen':'Der Verlauf startet mit deiner nächsten Änderung'}</div></div>`;
+const stat=(l,d,from,now,x='kg')=>`<div><b>${l}</b><div class="big r" style="font-size:46px;gap:6px;margin:6px 0 5px">${d!=null&&r1(d)?arr(d)+nf(Math.abs(d),1)+' '+x:now}</div><div class="s" style="font-weight:600">${d!=null&&r1(d)?`${x==='kg'?`jetzt ${now}`:'im Schnitt je Übung'}, seit ${df(from,{day:'numeric',month:'long'})}`:d!=null?'unverändert seit '+df(from,{day:'numeric',month:'long'}):now==='Offen'?'Noch nichts eingetragen':'Der Verlauf startet mit deiner nächsten Änderung'}</div></div>`;
 // Kleine Kurve eines Gewichts über die Zeit
 function mini(P){const v=P.map(p=>p[1]),lo=Math.min(...v),hi=Math.max(...v),n=diff(P[0][0],P.at(-1)[0])||1,X=p=>8+diff(P[0][0],p[0])*324/n,Y=p=>hi===lo?35:62-(p[1]-lo)*54/(hi-lo),z=P.at(-1);
   return`<svg viewBox="0 0 340 70" style="display:block;width:100%;margin-top:8px;overflow:visible" aria-hidden="true"><polyline points="${P.map(p=>X(p)+','+Y(p)).join(' ')}" fill="none" stroke="var(--green)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(z)}" cy="${Y(z)}" r="5" fill="var(--green)"/></svg>`}
@@ -68,12 +74,12 @@ function draw(el){
   if(c.K)o+=`<polyline points="${P(c.K)}" fill="none" stroke="#17181b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
   const e=c.D.length-1,dot=v=>`<circle cx="${X(e)}" cy="${Y(v)}" r="6" stroke="#86c94a" stroke-width="2"/>`,tx=(s,y)=>`<text x="${X(e)}" y="${y}" text-anchor="end" font-weight="750">${s}</text>`;
   const kUp=!c.B||!c.K||c.K[e]>=c.B[e],near=c.K&&c.B&&Math.abs(Y(c.K[e])-Y(c.B[e]))<40;
-  if(c.B)o+=dot(c.B[e])+tx('Körpergewicht'+kgd(c.dB),Y(c.B[e])+(fall||near&&kUp?24:-13));if(c.K)o+=dot(c.K[e])+tx('Kraft'+kgd(c.dK),Y(c.K[e])+(near&&!kUp?22:-13));
+  if(c.B)o+=dot(c.B[e])+tx('Körpergewicht'+kgd(c.dB),Y(c.B[e])+(fall||near&&kUp?24:-13));if(c.K)o+=dot(c.K[e])+tx('Kraft'+(c.dK!=null&&r1(c.dK)?' '+pct(c.dK):''),Y(c.K[e])+(near&&!kUp?22:-13));
   const dl=s=>df(s,{day:'numeric',month:'short'});o+=`<text x="${l}" y="${h-4}" opacity=".8">${dl(c.D[0])}</text><text x="${w-rr}" y="${h-4}" text-anchor="end" opacity=".8">Heute</text>`;
   el.innerHTML=`<svg style="font:600 14px Figtree,sans-serif" fill="#17181b" role="img" aria-label="${c.demo?'Beispielverlauf der':''} Formkurve">${o}<g></g></svg>`;
   const G=el.querySelector('g');
   el.onpointermove=ev=>{const x=ev.clientX-el.getBoundingClientRect().left;let i=0;c.D.forEach((_,j)=>{if(Math.abs(X(j)-x)<Math.abs(X(i)-x))i=j});
-    const s=[dl(c.D[i]),c.K?.[i]!=null&&`Kraft ${c.Ka?nf(c.Ka[i],1)+' kg':pct(c.K[i])}`,c.B?.[i]!=null&&`Gewicht ${c.Ba?nf(c.Ba[i],1)+' kg':pct(c.B[i])}`].filter(Boolean).join(', '),bw=s.length*7.2+20,bx=Math.max(0,Math.min(w-bw,X(i)-bw/2));
+    const s=[dl(c.D[i]),c.K?.[i]!=null&&`Kraft ${pct(c.K[i])}`,c.B?.[i]!=null&&`Gewicht ${c.Ba?nf(c.Ba[i],1)+' kg':pct(c.B[i])}`].filter(Boolean).join(', '),bw=s.length*7.2+20,bx=Math.max(0,Math.min(w-bw,X(i)-bw/2));
     G.innerHTML=`<path d="M${X(i)} ${t-4}V${h-b}" stroke="#17181b" stroke-width="1.5"/><rect x="${bx}" y="-4" width="${bw}" height="28" rx="9"/><text x="${bx+bw/2}" y="15" text-anchor="middle" fill="#fff">${s}</text>`};
   el.onpointerleave=()=>G.innerHTML='';
 }
@@ -111,22 +117,43 @@ const goalText=n=>n==null?'Für heute ist noch nichts angekommen':n>=goal()?'Sch
 function fitCard(){
   const t=steps(today())?.n,w=wos()[0];
   return`<div class="card fit"><div class="fl">${head('pink','activity','Health','','fitness')}${hasFit()?`<div class="big" style="font-size:48px">${t==null?'–':int(t)}</div><div class="m" style="margin:8px 0 12px">Schritte heute. ${goalText(t)}.</div>${meter((t||0)/goal())}</div><div class="fb">${bars(7)}</div><div class="fw"><b>Letztes Training</b>${w?`<div style="font-size:22px;font-weight:750;margin-top:8px">${esc(art(w.art))}</div><div class="m">${ago(w.date)}, ${w.at}</div><div style="margin-top:6px">${woFacts(w)}</div>`:`<div class="m" style="margin-top:8px">Noch keins angekommen.</div>`}</div>`:`${none('Hier erscheinen deine Schritte und Trainings, sobald das iPhone sie zum ersten Mal schickt.')}</div>`}</div>`}
-const doneToday=()=>S['done-'+today()]?.day;
+// Trainings der Uhr im Kalender. Krafttraining und unbekannte Arten fragt die App ab, eindeutiges Cardio zählt von allein.
+// Kurzes Cardio ist Aufwärmen, Spaziergänge zählen nicht. Antworten stehen in uhr-<Datum>T<hh-mm> {t:'uhr',date,als}, als:'' heißt nicht eintragen.
+const KRAFT=/strength|kraft|\bcore\b|rumpf/i,GEHEN=/walk|gehen|spazier/i,AUFWARM=10,
+  CARDIO=/\brun|lauf|jogg|cycling|\bbik|\brad|fahrrad|tennis|badminton|squash|racquet|pickleball|padel|swim|schwimm|high.?intensity|hiit|intervall|soccer|football|fu(ß|ss)ball|basketball|handball|hockey|volleyball|ellip|crosstrainer|\brow|ruder|stair|step training|treppe|jump rope|seilspr|box|martial|kampfsport|danc|tanz|hik|wander|ski|skat|snowboard|cardio/i;
+const uhrId=w=>'uhr-'+w.id.slice(3);
+function klasse(w){ // 'kraft', 'cardio', '' (zählt nicht) oder '?' (nachfragen)
+  const a=S[uhrId(w)]?.als;if(a!=null)return a===''?'':a==='Cardio'?'cardio':'kraft';
+  return KRAFT.test(w.art)?'kraft':GEHEN.test(w.art)?'':CARDIO.test(w.art)?(w.min>=AUFWARM?'cardio':''):'?'}
+// Der Kalender beginnt mit dem ersten eigenen Eintrag, ältere Trainings der Uhr bleiben draußen
+const kalAb=()=>list('done').map(d=>d.date).sort()[0]||iso(add(new Date(),-7)),uhrCardio=d=>d>=kalAb()&&list('wo').some(w=>w.date===d&&klasse(w)==='cardio');
+const doneToday=()=>plan(today()),hatCardio=d=>plan(d)==='Cardio'||!!S['done-'+d]?.cardio||uhrCardio(d);
+// Offene Fragen der letzten sieben Tage, Krafttraining höchstens einmal am Tag
+function offen(){const ab=[kalAb(),iso(add(new Date(),-7))].sort()[1],K=new Set;
+  return wos().filter(w=>{if(w.date<ab||w.date>today())return false;const k=klasse(w);if(k==='?')return true;
+    if(k!=='kraft'||DAYS.includes(S['done-'+w.date]?.day)||K.has(w.date))return false;K.add(w.date);return true})}
+const askCard=()=>{const L=offen();return L.length?`<div class="card ask"><div class="r hd">${tile('pink','activity')}<h2>Was hast du trainiert?</h2></div>${L.slice(0,3).map(w=>`<div class="aq"><div><b>${esc(art(w.art))}</b><div class="m s">${ago(w.date)}, ${w.at}, ${dur(w.min)}</div></div><div class="ab">${[...DAYS,...(klasse(w)==='?'?['Cardio']:[])].map(t=>`<button class="btn p" data-uhr="${w.id}" data-als="${t}" style="--b:var(--${TAGFARBE[t]})">${t}</button>`).join('')}<button class="btn" data-uhr="${w.id}" data-als="">Nicht eintragen</button></div></div>`).join('')}${L.length>3?`<p class="m s" style="margin-top:12px">Danach ${L.length===4?'kommt noch ein Training':`kommen noch ${L.length-3} Trainings`}.</p>`:''}</div>`:''};
+// Mehrere Einträge zusammen ändern, mit einem gemeinsamen Rückgängig
+function setAll(M,t){const old=Object.fromEntries(Object.keys(M).map(k=>[k,S[k]||null]));for(const[k,v]of Object.entries(M))if(v||S[k])save(k,v);toast(t,()=>{for(const[k,v]of Object.entries(old))if(v||S[k])save(k,v)})}
+function answer(id,als){const w=S[id]&&{id,...S[id]};if(!w)return;const d=w.date,old=S['done-'+d],M={};
+  if(klasse(w)==='?'||!als)M[uhrId(w)]={t:'uhr',date:d,als};
+  if(DAYS.includes(als))M['done-'+d]={t:'done',date:d,day:als,...(old?.day==='Cardio'||old?.cardio?{cardio:true}:{})};
+  setAll(M,als?`${df(d,{day:'numeric',month:'long'})}: ${als}`:'Wird nicht eingetragen')}
 const head=(c,i,t,x='',go='')=>`<div class="r hd">${tile(c,i)}<h2 class="ht">${t}</h2><span class="m s el">${x}</span>${go?`<button class="ib m" data-go="${go}" aria-label="${t} öffnen">${ic('chevron-right')}</button>`:''}</div>`;
 const wait=()=>`<p class="m" style="padding:12px 0">${st==='load'?'Deine Daten werden geladen …':st==='off'?'Der Speicher ist gerade nicht erreichbar. Lade die Seite neu.':'Noch nichts eingetragen.'}</p>`;
 const none=t=>`<p class="m" style="padding:12px 0">${t}</p>`;
 const top_=(t,s,x='')=>`<div class="r sp top"><div><h1>${t}</h1><div class="m" style="margin-top:6px">${s}</div></div>${x}</div>`;
 const total=()=>exs().reduce((a,e)=>a+(e.kg||0),0),lastW=()=>weights().at(-1);
 const gain=x=>{if(x.kg==null||x.start==null)return'';const h=hist(x),d=h.at(-1)[1]-h[0][1];return r1(d)?`<span class="s no r gain ${d>0?'up':'m'}">${arr(d)}${nf(Math.abs(d))} kg seit ${df(h[0][0],{day:'numeric',month:'long'})}</span>`:''};
-const wo=woche({list,hist,at,weights,ic,esc,nf,top_,iso,add,day,diff,today,df,art});
+const wo=woche({list,hist,at,weights,ic,esc,nf,top_,iso,add,day,diff,today,df,art,klasse});
 // Trainingskalender: ein Eintrag je Tag, done-<Datum> {t:'done',date,day}. Frühere und kommende Tage lassen sich ebenso eintragen.
-const plan=d=>S['done-'+d]?.day,note=d=>S['tagnotiz-'+d]?.text||''; // Trainingsnotiz: tagnotiz-<Datum> {t:'tagnotiz',date,text}
-const dayCell=(d,out)=>{const p=plan(d);return`<button class="dc${out?' out':''}${d===today()?' now':''}" data-form="tag" data-new="${d}" aria-label="${df(d,{weekday:'long',day:'numeric',month:'long'})}: ${p||'nichts eingetragen'}${note(d)?', mit Notiz':''}"><span>${day(d).getDate()}${note(d)?'<em></em>':''}</span>${p?`<b style="background:var(--${TAGFARBE[p]||'rest'})" class="${p==='Rest'?'rs':''}">${esc(p)}</b>`:'<i></i>'}</button>`};
+const plan=d=>{const p=S['done-'+d]?.day;return(!p||p==='Rest')&&uhrCardio(d)?'Cardio':p},note=d=>S['tagnotiz-'+d]?.text||''; // Trainingsnotiz: tagnotiz-<Datum> {t:'tagnotiz',date,text}
+const dayCell=(d,out)=>{const p=plan(d),c=p!=='Cardio'&&hatCardio(d);return`<button class="dc${out?' out':''}${d===today()?' now':''}" data-form="tag" data-new="${d}" aria-label="${df(d,{weekday:'long',day:'numeric',month:'long'})}: ${p||'nichts eingetragen'}${c?' und Cardio':''}${note(d)?', mit Notiz':''}"><span>${day(d).getDate()}${note(d)?'<em></em>':''}</span>${p?`<b style="background:var(--${TAGFARBE[p]||'rest'})" class="${p==='Rest'?'rs':''}">${esc(p)}</b>${c?'<u></u>':''}`:'<i></i>'}</button>`};
 const WTAG=`<div class="cal wt7" aria-hidden="true">${['Mo','Di','Mi','Do','Fr','Sa','So'].map(x=>`<span>${x}</span>`).join('')}</div>`;
 // Wochenziel: gezählt werden die Einträge im Trainingskalender von Montag bis heute, Rest zählt nicht
 const WOCHE={gym:4,cardio:1};
-const goals=()=>{const L=list('done').filter(d=>d.date>=monday()&&d.date<=today()),z=(l,n,m,c)=>`<div><div class="r sp"><b>${l}</b><span class="s nw" style="font-weight:650">${n>=m?'<span class="r" style="gap:5px">'+ic('check')+n+' von '+m+'</span>':n+' von '+m}</span></div><div class="zi" style="--c:var(--${c})">${[...Array(m)].map((_,i)=>`<i class="${i<n?'f':''}"></i>`).join('')}</div></div>`;
-  return`<div class="zw">${z('Gym',L.filter(d=>DAYS.includes(d.day)).length,WOCHE.gym,'green')}${z('Cardio',L.filter(d=>d.day==='Cardio').length,WOCHE.cardio,'mint')}</div>`};
+const goals=()=>{const L=[...Array(7)].map((_,i)=>iso(add(day(monday()),i))).filter(d=>d<=today()),z=(l,n,m,c)=>`<div><div class="r sp"><b>${l}</b><span class="s nw" style="font-weight:650">${n>=m?'<span class="r" style="gap:5px">'+ic('check')+n+' von '+m+'</span>':n+' von '+m}</span></div><div class="zi" style="--c:var(--${c})">${[...Array(m)].map((_,i)=>`<i class="${i<n?'f':''}"></i>`).join('')}</div></div>`;
+  return`<div class="zw">${z('Gym',L.filter(d=>DAYS.includes(plan(d))).length,WOCHE.gym,'green')}${z('Cardio',L.filter(hatCardio).length,WOCHE.cardio,'mint')}</div>`};
 // Muskelgruppen-Check: Farbe je Tag seit dem letzten Training, bis 4 Tage grün, 5 bis 7 orange, ab 8 rot
 const AMPEL=['#86c94a','#86c94a','#86c94a','#9bca4b','#b4cb4d','#ffc65c','#ffb150','#ff9d47','#ff6b5e'],GRUPPE={Push:'Brust, Schulter, Trizeps',Pull:'Rücken, Bizeps',Beine:'Beine, Waden'};
 const checkCard=()=>`<div class="card chk"><div class="r hd">${tile('green','activity')}<h2>Muskelgruppen-Check</h2></div><div class="ck">${DAYS.map(g=>{const l=list('done').filter(d=>d.day===g&&d.date<=today()).map(d=>d.date).sort().at(-1),n=l?diff(l,today()):null;return`<div style="${n==null?'':`background:${AMPEL[Math.min(n,8)]};color:var(--dk)`}"><b>${g}</b><div class="s" style="margin-top:5px">${n>1?'zuletzt vor':'zuletzt'}</div><div class="cn">${n==null?'–':n===0?'heute':n===1?'gestern':n+' Tagen'}</div><div class="s">${n==null?'Noch nicht eingetragen':n<=4?'Passt':n<=7?'Bald wieder dran':'Wird Zeit'}</div><div class="s nomob">${GRUPPE[g]}</div></div>`}).join('')}</div></div>`;
@@ -155,6 +182,7 @@ woche(){return wo.view()},
 heute(){
   const T=today(),dn=doneToday(),c=curve(),up=exs().filter(tip);
   return top_(['Hallo',esc(S.profil?.name)].filter(Boolean).join(' '),df(T,{weekday:'long',day:'numeric',month:'long'}),`<button class="btn" data-form="kg">${ic('weight')}<span>Gewicht<span class="nomob"> eintragen</span></span></button>`)+`<div class="home">
+${askCard()}
 <div class="card solid gy" style="background:var(--green);display:flex;flex-direction:column;gap:14px"><div class="r sp" style="align-items:flex-start"><div><h2>Training</h2><div class="big" style="margin-top:10px">${dn||'Dein Plan'}</div><div style="margin-top:8px;font-weight:600">${dn==='Rest'?'heute ist Pause':dn?'heute erledigt':DAYS.slice(0,-1).join(', ')+' und '+DAYS.at(-1)}</div></div><button class="btn d" data-go="gym">Zum Plan</button></div>${up.length?`<button class="tipb r" data-go="gym/${up[0].day}">${ic('trending-up')}<span class="g"><b>Da geht mehr:</b> ${esc(up[0].name)}${up.length>1?` und ${up.length-1} weitere`:''}</span>${ic('chevron-right')}</button>`:''}<div style="margin-top:auto"><div class="r sp"><b>Formkurve</b>${c.demo?'<span class="pill">Beispielverlauf</span>':`<button class="r" data-go="verlauf" style="gap:4px;font-weight:650;min-height:44px;margin:-12px 0">Alle Diagramme ${ic('chevron-right')}</button>`}</div><div class="chart" style="height:200px;margin-top:10px"></div></div></div>
 ${wx()}
 ${weekCard()}
@@ -171,16 +199,16 @@ gym(){
 <div class="three">${DAYS.map(d=>{const L=exs(d),on=d===dn;return`<div class="card ${d===sel?'sel':''}"><div class="r sp hd"><span style="font-size:26px;font-weight:750;letter-spacing:-.02em">${d}</span><button class="btn ${on?'p':''}" data-done="${d}" aria-pressed="${on}" style="min-height:40px">${on?ic('check')+'Erledigt':'Training fertig'}</button></div>${L.length?L.map(x=>{const t=tip(x);return`<button class="li ex${t?' tip':''}" data-form="ex" data-id="${x.id}"><b>${esc(x.name)}</b><span class="m s">${x.sets&&x.reps?`${esc(x.sets)} × ${esc(x.reps)}`:x.sets?esc(x.sets)+' Sätze':'Sätze offen'}</span><b class="k">${x.kg==null?'– ':nf(x.kg)} kg</b>${x.note?`<span class="m s no">${esc(x.note)}</span>`:''}${gain(x)}${t?`<span class="no tipl"><span class="tipp r">${ic('trending-up')}Da geht mehr</span><span class="s">${tipText(t)}</span></span>`:''}</button>`}).join(''):wait()}<button class="li r m" data-form="ex" data-new="${d}" style="display:flex;min-height:50px;font-weight:650">${ic('plus')}Übung hinzufügen</button></div>`}).join('')}</div>
 <p class="note">Tippe auf eine Übung, um Gewicht, Sätze und Wiederholungen zu ändern. Grün markiert die App Übungen, bei denen du seit mindestens drei Wochen gleich stehst, während du bei derselben Muskelgruppe woanders schon erhöht hast.</p>`},
 kalender(){
-  const n=new Date(),a=new Date(n.getFullYear(),n.getMonth()+mon,1),z=new Date(n.getFullYear(),n.getMonth()+mon+1,0),s=add(a,-((a.getDay()+6)%7)),len=Math.ceil((diff(iso(s),iso(z))+1)/7)*7,D=[...Array(len)].map((_,i)=>iso(add(s,i))),mm=iso(a).slice(0,7),K=list('done').filter(d=>d.date.startsWith(mm)&&d.date<=today()),N=list('tagnotiz').filter(d=>d.date.startsWith(mm)).sort((a,b)=>a.date<b.date?1:-1);
+  const n=new Date(),a=new Date(n.getFullYear(),n.getMonth()+mon,1),z=new Date(n.getFullYear(),n.getMonth()+mon+1,0),s=add(a,-((a.getDay()+6)%7)),len=Math.ceil((diff(iso(s),iso(z))+1)/7)*7,D=[...Array(len)].map((_,i)=>iso(add(s,i))),mm=iso(a).slice(0,7),K=D.filter(d=>d.startsWith(mm)&&d<=today()),N=list('tagnotiz').filter(d=>d.date.startsWith(mm)).sort((a,b)=>a.date<b.date?1:-1);
   return top_('Trainingskalender',df(iso(a),{month:'long',year:'numeric'}),`<div class="r" style="gap:8px"><button class="btn" data-mon="-1" aria-label="Monat zurück" style="padding:0 13px">${ic('chevron-left')}</button>${mon?'<button class="btn nomob" data-mon="0">Heute</button>':''}<button class="btn" data-mon="1" aria-label="Monat vor" style="padding:0 13px">${ic('chevron-right')}</button></div>`)
-  +`<div class="card">${WTAG}<div class="cal mo">${D.map(d=>dayCell(d,!d.startsWith(mm))).join('')}</div></div><div class="card sumc">${ARTEN_TAG.map(t=>`<div><span class="r" style="gap:8px"><i style="background:var(--${TAGFARBE[t]})"></i>${t}</span><b>${K.filter(k=>k.day===t).length}</b></div>`).join('')}</div>${N.length?`<div class="card"><h2 class="hd">Notizen</h2>${N.map(x=>`<button class="li" data-form="tag" data-new="${x.date}"><div class="r sp"><b>${df(x.date,{weekday:'short',day:'numeric',month:'long'})}</b><span class="m s">${esc(plan(x.date)||'')}</span></div><div class="nt">${esc(x.text)}</div></button>`).join('')}</div>`:''}<p class="note">Tippe auf einen Tag, um dein Training einzutragen, zu ändern oder eine Notiz zu schreiben.</p>`},
+  +askCard()+`<div class="card">${WTAG}<div class="cal mo">${D.map(d=>dayCell(d,!d.startsWith(mm))).join('')}</div></div><div class="card sumc">${ARTEN_TAG.map(t=>`<div><span class="r" style="gap:8px"><i style="background:var(--${TAGFARBE[t]})"></i>${t}</span><b>${K.filter(d=>t==='Cardio'?hatCardio(d):plan(d)===t).length}</b></div>`).join('')}</div>${N.length?`<div class="card"><h2 class="hd">Notizen</h2>${N.map(x=>`<button class="li" data-form="tag" data-new="${x.date}"><div class="r sp"><b>${df(x.date,{weekday:'short',day:'numeric',month:'long'})}</b><span class="m s">${esc(plan(x.date)||'')}</span></div><div class="nt">${esc(x.text)}</div></button>`).join('')}</div>`:''}<p class="note">Tippe auf einen Tag, um dein Training einzutragen, zu ändern oder eine Notiz zu schreiben. Cardio von deiner Uhr trägt sich selbst ein.</p>`},
 
 verlauf(){
   const c=curve(),w=lastW(),t=total(),rel=c.demo||!c.both||c.grow==null||!r1(c.grow)?null:c.grow,P=wPts();
   const X=exs().filter(e=>e.kg!=null&&e.start!=null).sort((a,b)=>DAYS.indexOf(a.day)-DAYS.indexOf(b.day)||a.ord-b.ord).map(e=>({e,h:hist(e)})),up=X.filter(x=>new Set(x.h.map(p=>p[1])).size>1),same=X.filter(x=>!up.includes(x)),N=wo.counts(8),hi=Math.max(3,...N.map(n=>n.n));
   return top_('Verlauf','Kraft, Gewicht und Trainings',c.demo?'':`<div class="chips rng">${[[28,'4 Wochen'],[125,'4 Monate'],[365,'1 Jahr']].map(([d,l])=>`<button data-range="${d}" aria-pressed="${d===range}">${l}</button>`).join('')}</div>`)
-  +`<div class="card solid form" style="background:var(--green)"><div style="display:flex;flex-direction:column;gap:18px"><h2 style="font-size:22px">Formkurve</h2><div class="duo">${stat('Körpergewicht',c.dB,c.D[c.w0||0],w?nf(w[1],1)+' kg':'Offen')}${stat('Kraft, alle Übungen',c.dK,c.D[c.k0||0],t?nf(t)+' kg':'Offen')}</div>${rel!=null?`<p style="margin-top:auto;font-weight:650">Im Verhältnis zu deinem Körpergewicht bist du ${nf(Math.abs(rel),1)} % ${rel>0?'stärker':'schwächer'}.</p>`:''}</div>
-<div><div class="r sp" style="flex-wrap:wrap">${c.demo?'<span class="pill">Beispielverlauf</span><span class="s" style="font-weight:600">Deine echte Kurve startet mit dem ersten neuen Eintrag an einem anderen Tag.</span>':'<span class="s" style="font-weight:600">Veränderung in Prozent</span>'}</div><div class="chart" style="margin-top:12px"></div><p class="s m" style="margin-top:6px">Kraft ist die Summe der Gewichte aus allen Übungen in deinem Plan.${!c.demo&&c.K&&c.k0===c.D.length-1?' Sie wird ab heute aufgezeichnet.':''}</p></div></div>
+  +`<div class="card solid form" style="background:var(--green)"><div style="display:flex;flex-direction:column;gap:18px"><h2 style="font-size:22px">Formkurve</h2><div class="duo">${stat('Körpergewicht',c.dB,c.D[c.w0||0],w?nf(w[1],1)+' kg':'Offen')}${stat('Kraft, alle Übungen',c.dK,c.D[c.k0||0],t?'0 %':'Offen','%')}</div>${rel!=null?`<p style="margin-top:auto;font-weight:650">Im Verhältnis zu deinem Körpergewicht bist du ${nf(Math.abs(rel),1)} % ${rel>0?'stärker':'schwächer'}.</p>`:''}</div>
+<div><div class="r sp" style="flex-wrap:wrap">${c.demo?'<span class="pill">Beispielverlauf</span><span class="s" style="font-weight:600">Deine echte Kurve startet mit dem ersten neuen Eintrag an einem anderen Tag.</span>':'<span class="s" style="font-weight:600">Veränderung in Prozent</span>'}</div><div class="chart" style="margin-top:12px"></div><p class="s m" style="margin-top:6px">Kraft ist der Durchschnitt aller Übungen, jede zählt gleich viel. Nimmst du eine aus dem Plan, bleibt ihr bisheriger Fortschritt in der Kurve.${!c.demo&&c.K&&c.k0===c.D.length-1?' Die Kurve wird ab heute aufgezeichnet.':''}</p></div></div>
 <div class="fcols"><div class="card"><div class="r sp hd"><h2>Körpergewicht</h2><span class="r" style="gap:8px"><button class="btn" data-form="zielkg" style="min-height:40px">Ziel</button><button class="btn" data-form="kg" style="min-height:40px">Eintragen</button></span></div>${zielText()}${P.length>1?'<div class="chart kgc"></div>':none('In diesem Zeitraum gibt es noch keine zwei Einträge. Trag dein Gewicht ab und zu ein, dann entsteht hier die Kurve.')}</div>
 <div class="card"><div class="r sp hd"><h2>Trainings pro Woche</h2><span class="m s">letzte 8 Wochen</span></div><div class="bars wks" role="img" aria-label="Trainings pro Woche: ${N.map(n=>n.n).join(', ')}">${N.map(n=>`<div class="bar" tabindex="0" data-tip="Woche ab ${df(n.a,{day:'numeric',month:'long'})}: ${n.n===1?'1 Training':n.n+' Trainings'}">${n.n?`<span>${n.n}</span>`:''}<b style="height:${n.n/hi*82}%"></b></div>`).join('')}</div><div class="bl wks">${N.map((n,i)=>`<span>${i===7?'Jetzt':i%2?'':df(n.a,{day:'numeric',month:'numeric'})}</span>`).join('')}</div></div></div>
 <h2 style="font-size:22px;margin-top:6px">Übungen</h2>${up.length?`<div class="cols">${up.map(({e,h})=>`<button class="card" data-form="ex" data-id="${e.id}"><div class="r sp"><b class="el">${esc(e.name)}</b><span class="m s">${e.day}</span></div><div class="r sp" style="margin-top:4px"><span style="font-size:28px;font-weight:770;letter-spacing:-.03em" class="nw">${nf(e.kg)} kg</span>${gain(e)}</div>${mini(h)}</button>`).join('')}</div>`:''}
@@ -213,7 +241,7 @@ function open(f,vals){
   const B={kg:()=>step(w&&w[1],.1)+`<p class="m s" style="text-align:center;margin-top:8px">${w?`Zuletzt ${nf(w[1],1)} kg, ${short(w[0])}`:'Tippe auf die Zahl und gib dein Gewicht ein.'}</p>`+fld('date','Datum',today(),`type="date" max="${today()}"`),
   zielkg:()=>step(zielKg()??(w&&Math.round(w[1])),.5),
   ex:()=>step(o&&o.kg,2.5)+`<div class="two">${fld('sets','Sätze',o?.sets,'placeholder="offen"')}${fld('reps','Wiederholungen',o?.reps,'placeholder="offen"')}</div>`+fld('name','Übung',o?.name)+`<label for="f-mus">Muskelgruppe<select id="f-mus"><option value="">${o&&guess(o)?`Automatisch (${guess(o)})`:'Automatisch'}</option>${MUSKELN.map(m=>`<option ${o?.mus===m?'selected':''}>${m}</option>`).join('')}</select></label>`+fld('note','Notiz',o?.note),
-  tag:()=>`<div class="pick">${ARTEN_TAG.map(t=>`<button type="button" data-set="${t}" aria-pressed="${plan(f.day)===t}" style="--b:var(--${TAGFARBE[t]})" class="${t==='Rest'?'rs':''}">${t==='Rest'?'Rest Day':t}${plan(f.day)===t?ic('check'):''}</button>`).join('')}</div>${plan(f.day)?'<button type="button" class="btn" data-set="" style="width:100%;margin-top:12px">Training entfernen</button>':''}<label for="f-text">Trainingsnotiz<textarea id="f-text" rows="3" maxlength="2000" placeholder="Wie lief es?">${esc(note(f.day))}</textarea></label>`,
+  tag:()=>wos().filter(w=>w.date===f.day).map(w=>`<p class="m s" style="margin-top:10px">Von deiner Uhr: ${esc(art(w.art))}, ${w.at}, ${dur(w.min)}</p>`).join('')+`<div class="pick">${ARTEN_TAG.map(t=>`<button type="button" data-set="${t}" aria-pressed="${plan(f.day)===t}" style="--b:var(--${TAGFARBE[t]})" class="${t==='Rest'?'rs':''}">${t==='Rest'?'Rest Day':t}${plan(f.day)===t?ic('check'):''}</button>`).join('')}</div>${plan(f.day)||hatCardio(f.day)?'<button type="button" class="btn" data-set="" style="width:100%;margin-top:12px">Training entfernen</button>':''}<label for="f-text">Trainingsnotiz<textarea id="f-text" rows="3" maxlength="2000" placeholder="Wie lief es?">${esc(note(f.day))}</textarea></label>`,
   pw:()=>`<input type="email" autocomplete="username" value="${esc(account())}" readonly tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0;pointer-events:none">`+[['old','Bisheriges Passwort','current-password'],['new','Neues Passwort','new-password'],['rep','Neues Passwort wiederholen','new-password']].map(([i,l,a])=>`<label for="f-${i}">${l}<input id="f-${i}" type="password" autocomplete="${a}"></label>`).join('')+'<p class="m s" style="margin-top:12px">Mindestens 14 Zeichen. Speichere es in Apple Passwörter, ohne Passwort kann niemand deine Daten wiederherstellen. Andere Geräte musst du danach neu anmelden.</p>',
   ort:()=>fld('name','Stadt',O?.name,'placeholder="Stadt eingeben"')+'<div id="hits"></div><p class="m s" style="margin-top:12px">Für das Wetter fragt die App den Dienst Open-Meteo. Er bekommt den Ort, aber keine deiner Einträge. Wetterdaten: Open-Meteo.com, Orte: GeoNames.</p>',
   ziel:()=>fld('steps','Schritte am Tag',int(goal()),'inputmode="numeric"'),profil:()=>fld('name','Name',S.profil?.name)}[f.k]();
@@ -258,9 +286,15 @@ document.addEventListener('click',ev=>{
   else if(a.ort){const{name,lat,lon}=hits[+a.ort];close();save('ort',{t:'ort',name,lat,lon});toast('Wetter für '+name)}
   else if('wx'in a){retry();render()}
   else if(a.week){wo.go(a.week);render()}
-  else if('rm'in a){const id=form.id||form.k;close();del(id,'Gelöscht')}
+  else if('rm'in a){const id=form.id||form.k,o=S[id];close();
+    if(o?.t==='ex'&&o.kg!=null&&o.start!=null&&o.since<today()){save(id,{...o,weg:today()});toast('Aus dem Plan genommen, dein Fortschritt bleibt in der Formkurve',()=>save(id,o))}else del(id,'Gelöscht')}
   else if(a.by){const i=$('f-kg'),n=num(i.value);if(n==null)return i.focus();i.value=nf(Math.max(0,Math.round((n+ +a.by)*100)/100))}
-  else if('set'in a){const d=form.day,id='done-'+d,old=S[id]||null;saveNote(d);close();save(id,a.set?{t:'done',date:d,day:a.set}:null);toast(`${df(d,{day:'numeric',month:'long'})}: ${a.set||'Eintrag entfernt'}`,()=>save(id,old))}
+  else if('set'in a){const d=form.day,t=a.set,old=S['done-'+d],W=list('wo').filter(w=>w.date===d),M={};saveNote(d);close();
+    M['done-'+d]=t?{t:'done',date:d,day:t,...(old?.cardio&&DAYS.includes(t)?{cardio:true}:{})}:null;
+    // Rest oder Entfernen gilt auch für die Trainings der Uhr an diesem Tag, eine andere Wahl holt deren Cardio zurück
+    for(const w of W)if(!t||t==='Rest'){if(klasse(w))M[uhrId(w)]={t:'uhr',date:d,als:''}}else if(S[uhrId(w)]?.als===''&&CARDIO.test(w.art)&&!GEHEN.test(w.art))M[uhrId(w)]=null;
+    setAll(M,`${df(d,{day:'numeric',month:'long'})}: ${t||'Eintrag entfernt'}`)}
+  else if(a.uhr)answer(a.uhr,a.als);
   else if(a.trink){const id='wasser-'+today(),l=Math.max(0,Math.round((water()+ +a.trink)*10)/10);save(id,l?{t:'wasser',date:today(),l}:null)}
   else if(a.mon){mon=+a.mon?mon+ +a.mon:0;render()}
   else if(a.done){const id='done-'+today(),old=S[id]||null;gday=a.done; // je Tag ein Training, ein anderer Trainingstag ersetzt das bisherige
@@ -280,7 +314,7 @@ async function healthFile(ev){
 async function backupFile(ev){
   if(ev.target.id!=='imp')return;const file=ev.target.files[0];if(!file)return;
   try{const j=JSON.parse(await file.text());if(j.format!=='dashboard-v1')throw 0;
-    const L=Object.entries(j.items).filter(([id,v])=>/^(ex|log|kg|zielkg|done|tagnotiz|wasser|profil|steps|wo|ziel|ort)(-[\w-]+)?$/.test(id)&&v&&typeof v==='object'&&v.t===id.split('-')[0]);
+    const L=Object.entries(j.items).filter(([id,v])=>/^(ex|log|kg|zielkg|done|tagnotiz|wasser|profil|steps|wo|uhr|ziel|ort)(-[\w-]+)?$/.test(id)&&v&&typeof v==='object'&&v.t===id.split('-')[0]);
     for(const[id,v]of L){S[id]=v;await db.doc('dash/'+id).set(v)}render();toast(L.length+' Einträge eingelesen')}
   catch{toast('Diese Datei ist keine Dashboard-Sicherung')}}
 const fileIn=ev=>{healthFile(ev);backupFile(ev)};document.addEventListener('change',fileIn);
