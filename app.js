@@ -1,4 +1,5 @@
 import { ready, resume, login, logout, problem, account, changePassword, onSignedOut } from './sync.js';
+import * as motion from './motion.js';
 import woche from './woche.js';
 import { places, weather, retry } from './extras.js';
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
@@ -100,7 +101,7 @@ function drawKg(el){
 // Fortschritt vom ersten eingetragenen Gewicht bis zum Ziel, egal ob es nach unten oder oben geht
 function zielText(){const z=zielKg(),W=weights();if(z==null||!W.length)return'';const a=W[0][1],n=W.at(-1)[1],rest=Math.abs(n-z),da=a===z||(a>z?n<=z:n>=z);
   return`<div style="margin-bottom:16px"><div class="r sp" style="margin-bottom:8px"><b>${da?'Zielgewicht erreicht':`Noch ${nf(rest,1)} kg bis ${nf(z,1)} kg`}</b>${da?ic('check'):`<span class="m s nw">Start ${nf(a,1)} kg</span>`}</div><div class="mt gz"><i style="width:${da?100:Math.max(0,Math.min(100,(a-n)/(a-z)*100))}%"></i></div></div>`}
-const paint=e=>e.classList.contains('kgc')?drawKg(e):draw(e),ro=new ResizeObserver(es=>es.forEach(e=>paint(e.target)));
+const paint=e=>{(e.classList.contains('kgc')?drawKg:draw)(e);e._go=()=>paint(e);motion.chart(e)},ro=new ResizeObserver(es=>es.forEach(e=>paint(e.target)));
 
 // Fitness: Schritte und Trainings aus Apple Health, gelesen von health/health.js
 const ZIEL=10000,goal=()=>S.ziel?.steps||ZIEL,steps=d=>S['steps-'+d],hasFit=()=>Object.keys(S).some(k=>/^(steps|wo)-/.test(k)),int=n=>nf(n,0);
@@ -160,7 +161,7 @@ const checkCard=()=>`<div class="card chk"><div class="r hd">${tile('green','act
 const weekCard=()=>`<div class="card wkc">${head('coral','calendar-days','Diese Woche','','kalender')}${WTAG}<div class="cal">${[...Array(7)].map((_,i)=>dayCell(iso(add(day(monday()),i)))).join('')}</div>${goals()}</div>`;
 // Wasser: wasser-<Datum> {t:'wasser',date,l}
 const TRINK=2,water=()=>S['wasser-'+today()]?.l||0;
-const waterCard=()=>{const l=water(),r=TRINK-l;return`<div class="card solid wat" style="background:var(--teal)"><div class="r hd" style="gap:9px">${ic('droplet')}<h2 class="g">Wasser</h2><span class="s" style="font-weight:650">Ziel ${nf(TRINK)} Liter</span></div><div class="r sp"><button class="wb" data-trink="-0.5" aria-label="Einen halben Liter abziehen" ${l?'':'disabled'}>${ic('minus')}</button><div style="text-align:center"><div class="big">${nf(l,1)} l</div></div><button class="wb p" data-trink="0.5" aria-label="Einen halben Liter dazu">${ic('plus')}</button></div><div style="margin:16px 0 10px">${meter(l/TRINK)}</div><div style="font-weight:600;text-align:center">${r>0?`Noch ${nf(r,1)} Liter`:r===0?'Ziel geschafft':`Ziel geschafft, ${nf(-r,1)} Liter mehr`}</div></div>`};
+const waterCard=()=>{const l=water(),r=TRINK-l;return`<div class="card solid wat" style="background:var(--teal)"><div class="r hd" style="gap:9px">${ic('droplet')}<h2 class="g">Wasser</h2><span class="s" style="font-weight:650">Ziel ${nf(TRINK)} Liter</span></div><div class="r sp"><button class="wb" data-trink="-0.5" aria-label="Einen halben Liter abziehen" ${l?'':'disabled'}>${ic('minus')}</button><div style="text-align:center"><div class="big">${nf(l,1)} l</div></div><button class="wb p" data-trink="0.5" aria-label="Einen halben Liter dazu">${ic('plus')}</button></div><div style="font-weight:650;text-align:center;margin-top:22px">${r>0?`Noch ${nf(r,1)} Liter`:r===0?'Ziel geschafft':`Ziel geschafft, ${nf(-r,1)} Liter mehr`}</div></div>`};
 // Muskelgruppe: selbst gewählt (mus) oder aus dem Namen der Übung erkannt
 const MUSKELN=['Brust','Rücken','Schulter','Trizeps','Bizeps','Beine','Bauch'],MUS=[['Bauch',/bauch(?!lage)(?!.*(curl|beug))|crunch|plank|sit.?up/i],['Beine',/bein|squat|kniebeug|wade|leg|hüft|glute|ausfallschritt|adduk|abduk/i],['Trizeps',/trizeps|dips?\b/i],['Bizeps',/bizeps|curl/i],['Schulter',/schulter|seitheb|frontheb|umgekehrt|reverse|face.?pull/i],['Rücken',/(^|[^d])rücken|rudern|latzug|\blat\b|klimmz|kreuzheb/i],['Brust',/brust|bank|flieg|butterfly/i]];
 const guess=e=>MUS.find(x=>x[1].test(e.name))?.[0]||'',mus=e=>e.mus||guess(e)||(e.day==='Beine'?'Beine':'');
@@ -175,7 +176,7 @@ const tipText=t=>`Seit ${t.w} Wochen gleich, bei „${esc(t.o)}“ hast du schon
 const deg=n=>String(n).replace('-','−')+'°';
 // Wetterkarte der Startseite, zeigt immer den Ort und sagt, wenn der Wetterdienst nicht antwortet
 function wx(){const o=S.ort;if(!o)return st==='ok'?`<button class="card solid wxc r" data-form="ort" style="background:var(--blue)">${ic('cloud-sun')}<span class="g"><b>Wetter</b><br>Ort eintragen</span>${ic('chevron-right')}</button>`:'';
-  const{data:w,failed}=weather(o,()=>{if(view==='heute'&&!form)render()});
+  const{data:w,failed}=weather(o,()=>motion.ruhe(()=>{if(view==='heute'&&!form)render()}));
   return`<div class="card solid wxc" style="background:var(--blue)"><div class="r sp"><h2 class="el">Wetter in ${esc(o.name)}</h2><button class="ib" data-form="ort" aria-label="Ort ändern">${ic('pencil')}</button></div>${w?`<div class="r wxn">${ic(w.icon)}<span class="big">${deg(w.now)}</span><span><b>${w.text}</b><br>${deg(w.lo)} bis ${deg(w.hi)}, ${w.rain} % Regen</span></div><div class="wxd">${w.next.map(d=>`<div><b>${df(d.date,{weekday:'short'}).replace('.','')}</b>${ic(d.icon)}<span class="nw">${deg(d.lo)} bis ${deg(d.hi)}</span></div>`).join('')}</div>`:failed?`<p style="margin:10px 0 14px">Der Wetterdienst ist gerade nicht erreichbar.</p><button class="btn d" data-wx>Noch einmal versuchen</button>`:'<p style="margin-top:10px">Wird geladen …</p>'}</div>`}
 const V={
 woche(){return wo.view()},
@@ -225,10 +226,15 @@ fitness(){
 <div class="r" style="flex-wrap:wrap">${imp}<span class="note g" style="min-width:220px">Neue Daten kommen an, wenn dein Mac an ist. Die Health-Datei kannst du auch selbst einlesen.</span></div>`},
 mehr(){return top_('Mehr','Weitere Bereiche')+'<div class="more">'+[['woche','Woche','chart-column','green','Dein Rückblick']].map(a=>`<button class="card solid r" data-go="${a[0]}" style="background:var(--${a[3]})">${ic(a[2])}<span class="g"><b style="font-size:22px">${a[1]}</b><br>${a[4]}</span></button>`).join('')+`</div><div class="card"><h2>Konto und Sicherung</h2><div class="li" style="margin-top:12px">${st==='ok'?(sync.pending?(navigator.onLine?'Wird gerade abgeglichen …':'Änderungen warten auf Internet.'):sync.fromCache?'Offline, du siehst den letzten Stand.':'Alles abgeglichen.'):'Kein Abgleich.'}</div><button class="li" data-form="profil">Name: <b>${esc(S.profil?.name)||'eintragen'}</b></button><button class="li" data-form="zielkg">Zielgewicht: <b>${zielKg()==null?'eintragen':nf(zielKg(),1)+' kg'}</b></button><button class="li" data-form="ort">Wetter: <b>${esc(S.ort?.name)||'Ort eintragen'}</b></button><button class="li" data-export>Sicherung als Datei speichern<br><span class="m s">Die Datei ist nicht verschlüsselt. Bewahre sie sicher auf.</span></button><label class="li" style="margin:0;font-size:16px;color:inherit;cursor:pointer">Sicherung einlesen<input id="imp" type="file" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0"></label><button class="li" data-form="pw">Passwort ändern</button><button class="li" data-out style="color:var(--coral);font-weight:650">Auf diesem Gerät abmelden</button></div>`}};
 
+// Zahlen für die Bilanz nach einem Training: die Woche und der Kraftverlauf dieses Trainingstags, gerechnet wie die Formkurve
+function abschluss(d){
+  const n=[...Array(7)].map((_,i)=>iso(add(day(monday()),i))).filter(x=>x<=today()&&DAYS.includes(plan(x))).length,E=exs(d).filter(e=>e.kg!=null&&e.start!=null).map(e=>({h:hist(e)})),D=[...new Set([...E.flatMap(e=>e.h.map(x=>x[0])),today()])].filter(x=>x<=today()).sort(),K=E.length&&D.length>1?kraft(E,D,0):null;
+  return{day:d,date:df(today(),{weekday:'long',day:'numeric',month:'long'}),n,goal:WOCHE.gym,count:exs(d).length,up:E.filter(e=>e.h.at(-1)[1]>e.h[0][1]).length,K,X:K&&D.map(x=>diff(D[0],x)),since:K&&df(D[0],{day:'numeric',month:'long'})}}
 function render(){
+  motion.before();
   const act=AREAS.find(a=>a[0]===view)?.[4]?'mehr':view;
   $('n').innerHTML=AREAS.map(([k,n,i,c,x])=>`<button class="${x||''}" data-go="${k}" style="--c:var(--${c})" ${k===view||k===act&&k==='mehr'&&matchMedia('(max-width:899px)').matches?'aria-current="page"':''}>${ic(i)}${n}</button>`).join('');
-  ro.disconnect();$('v').innerHTML=V[view]();document.querySelectorAll('.chart').forEach(e=>{paint(e);ro.observe(e)})}
+  ro.disconnect();$('v').innerHTML=V[view]();document.querySelectorAll('.chart').forEach(e=>{paint(e);ro.observe(e)});motion.after(view,st==='ok',water())}
 function go(v){[v,sub='']=v.split('/');view=V[v]?v:'heute';gday=null;mon=0;wo.reset();render();$('m').scrollTop=0}
 const route=()=>db&&go(location.hash.slice(1)||'heute');addEventListener('hashchange',route);
 
@@ -299,7 +305,7 @@ document.addEventListener('click',ev=>{
   else if(a.mon){mon=+a.mon?mon+ +a.mon:0;render()}
   else if(a.done){const id='done-'+today(),old=S[id]||null;gday=a.done; // je Tag ein Training, ein anderer Trainingstag ersetzt das bisherige
     if(old?.day===a.done){save(id,null);toast(a.done+' ist nicht mehr abgehakt',()=>save(id,old))}
-    else{save(id,{t:'done',date:today(),day:a.done});toast(old?`${a.done} statt ${old.day} ist erledigt`:a.done+' ist erledigt',()=>save(id,old))}}
+    else{save(id,{t:'done',date:today(),day:a.done});motion.bilanz(abschluss(a.done),()=>toast(old?`${a.done} statt ${old.day} ist erledigt`:a.done+' ist erledigt',()=>save(id,old)))}}
   else if(a.frange){frange=+a.frange;render()}
   else if(a.range){range=+a.range;render()}
   else if(a.gday){gday=a.gday;render()}
@@ -334,7 +340,9 @@ function gate(create,msg=''){
 const ALT=/^(mac-|(event|todo|folge|notiz|punkt|datei|teil|aktie)-|(gelesen|mailfilter|gehalt|kurse|kurskey)$)/;let weg=new Set();
 function purge(ids){const L=ids.filter(k=>ALT.test(k)),neu=L.filter(k=>!weg.has(k));weg=new Set(L);if(!neu.length)return;
   neu.forEach(k=>db.doc('dash/'+k).delete());toast('Daten aus den alten Bereichen werden aus dem Speicher gelöscht')}
+// Nur neu aufbauen, wenn sich wirklich etwas geändert hat, sonst bricht jede Bestätigung vom Speicher laufende Animationen ab
+const stand=()=>JSON.stringify(Object.keys(S).sort().map(k=>[k,S[k]]));
 function begin(x){db=x;onSignedOut(()=>location.reload());$('app').className='';route();
-  db.collection('dash').onSnapshot(s=>{sync=s.metadata;if(sync.fromCache&&!s.docs.length&&st==='load')return;raw=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]).filter(([k])=>!ALT.test(k)));purge(s.docs.map(d=>d.id));mix();st='ok';render()},()=>{if(st==='load')st='off';render();toast('Speichern oder Laden wurde vom Speicher abgelehnt')})}
+  db.collection('dash').onSnapshot(s=>{sync=s.metadata;if(sync.fromCache&&!s.docs.length&&st==='load')return;raw=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]).filter(([k])=>!ALT.test(k)));purge(s.docs.map(d=>d.id));const neu=st!=='ok',vor=stand();mix();st='ok';if(neu)render();else if(vor!==stand()||view==='mehr')motion.ruhe(render)},()=>{if(st==='load')st='off';render();toast('Speichern oder Laden wurde vom Speicher abgelehnt')})}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 const x0=await resume().catch(()=>null);x0?begin(x0):gate(false);
