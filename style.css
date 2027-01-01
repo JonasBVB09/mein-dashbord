@@ -110,3 +110,5 @@ textarea{display:block;width:100%;margin-top:6px;border-radius:15px;border:2px s
 .home .ask{grid-column:1/-1}.aq{display:flex;align-items:center;justify-content:space-between;gap:14px 24px;flex-wrap:wrap}.aq+.aq{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}.ab{display:flex;gap:8px;flex-wrap:wrap}.dc u{display:block;height:6px;border-radius:3px;background:var(--mint);margin-top:-2px}
 @media(max-width:899px){.home .ask{order:-2}.ab{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%}.ab .btn{grid-column:span 2;padding:0 6px}.ab .btn:last-child{grid-column:1/-1}.ab:has(:nth-child(5)) .btn{grid-column:span 3}.ab:has(:nth-child(5)) .btn:last-child{grid-column:1/-1}.dc b{letter-spacing:-.03em}}
 @media(max-width:899px){.zw{grid-template-columns:1.25fr 1fr;gap:16px}.dc b{font-size:11px;letter-spacing:-.04em}}
+.bl.wks .jz{color:var(--ink);font-weight:700}
+@media(max-width:899px){.bl.wks span{white-space:normal;line-height:1.25}}

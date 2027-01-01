@@ -9,7 +9,7 @@ const wo = (n, at, art, min) => I[`wo-${tag(n)}T${at.replace(':', '-')}`] = { t:
 wo(-1, '17:02', 'Functional Strength Training', 63); wo(-1, '16:45', 'Elliptical', 6); wo(-1, '21:00', 'Walking', 57); wo(-2, '16:13', 'Tennis', 106); wo(-3, '19:00', 'Yoga', 45); wo(-20, '18:00', 'Functional Strength Training', 60); wo(-40, '18:00', 'Running', 30);
 (async () => {
   const b = await chromium.launch({ args: ['--no-proxy-server'] }), em = 'u' + Date.now() + '@example.com', pw = 'ein-Test-Pässwort-1';
-  const mk = async o => { const c = await b.newContext({ timezoneId: 'Europe/Berlin', locale: 'de-DE', serviceWorkers: 'block', ...o }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => ok('Seitenfehler ' + e.message, false)); await p.goto(U); await p.waitForSelector('#em'); return p; };
+  const mk = async o => { const c = await b.newContext({ timezoneId: 'Europe/Berlin', locale: 'de-DE', serviceWorkers: 'block', reducedMotion: 'reduce', ...o }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => ok('Seitenfehler ' + e.message, false)); await p.goto(U); await p.waitForSelector('#em'); return p; };
   const an = async p => { await p.fill('#em', em); await p.fill('#pw', pw); await p.click('#lo .p'); await p.waitForSelector('.home'); };
   const zu = async (p, v) => { await p.evaluate(v => location.hash = v, v); await p.waitForTimeout(250); return p.innerText('#v'); };
   const A = await mk({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }), B = await mk({ ...devices['iPhone 14'] });
