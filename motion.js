@@ -38,7 +38,7 @@ function reveal(c,d,dx){
 let last=null,lastBox=null,lvl=null,wxOn=false,io,ORDER=['heute','gym','kalender','verlauf','fitness','woche','mehr'];
 // Regen und Wellen pausieren außerhalb des Bildes, das spart Akku
 const sicht=new IntersectionObserver(E=>E.forEach(x=>x.target.classList.toggle('aus',!x.isIntersecting)));
-const levelY=l=>100-Math.min(1,l/2)*86; // Prozent der Kartenhöhe
+let ziel=2;const levelY=l=>100-Math.min(1,l/ziel)*86; // Prozent der Kartenhöhe
 function sea(l){const c=$('.wat');if(!c)return;const P='M0 8'+[...Array(8)].map((_,i)=>`q12.5 ${i%2?8:-8} 25 0`).join('')+'V16H0Z',w=n=>`<svg class="${n}" viewBox="0 0 200 16" preserveAspectRatio="none"><path d="${P}"/></svg>`;
   c.insertAdjacentHTML('afterbegin',`<div class="sea"><div class="lv">${w('w0')}${w('w1')}</div></div>`);const e=c.querySelector('.lv');e.style.top=levelY(l)+'%';return e}
 export const before=()=>{const p=$('#pill');lastBox=p&&p._box};
@@ -50,7 +50,8 @@ function pill(move){
   p.id='pill';p._box=box;p.style.cssText=`width:${box.w}px;height:${box.h}px;transform:${at(box)};background:${box.c}`;n.prepend(p);
   if(move&&!calm&&lastBox&&lastBox.w===box.w&&(lastBox.x!==box.x||lastBox.y!==box.y)){an(p,{transform:[at(lastBox),at(box)]},{duration:700,easing:SOFT});an(p,{background:[lastBox.c,box.c]},{duration:350});an(cur.querySelector('svg'),{transform:['scale(.7) rotate(-14deg)','none']},{duration:700,easing:POP})}}
 addEventListener('resize',()=>pill());
-export function after(view,ok,water){
+export function after(view,ok,water,wasserziel){
+  ziel=wasserziel;
   const enter=ok&&view!==last,dx=enter&&last?(ORDER.indexOf(view)>ORDER.indexOf(last)?70:-70):0;$('#v').style.setProperty('--now',-performance.now()+'ms');
   pill(true);
   const wc=$('.wxc');if(wc&&wc.querySelector('.wxn [href="#i-cloud-rain"]'))wc.insertAdjacentHTML('beforeend',`<div class="fx">${[...Array(26)].map((_,i)=>`<i style="left:${(i*37+9)%108}%;opacity:${.22+i%4*.1};animation-duration:${900+i%5*130}ms;animation-delay:${Math.round(-performance.now()-i*347)}ms"></i>`).join('')}</div>`);
@@ -67,7 +68,7 @@ function pour(e,a,b){
     for(let i=0;i<9;i++){const s=document.createElement('i');s.className='bb';const z=5+i%4*2,x=(i-4)*17;s.style.cssText=`left:50%;top:${y}%;width:${z}px;height:${z}px`;c.querySelector('.sea').append(s);an(s,[{opacity:1,transform:'none',easing:'cubic-bezier(.2,.7,.5,1)'},{opacity:1,transform:`translate(${x*.6}px,${-26-i%3*14}px)`,easing:'cubic-bezier(.5,0,.8,.5)'},{opacity:0,transform:`translate(${x}px,20px)`}],{duration:620,delay:D,fill:'none'})}}
   an(e,{top:[y+'%',levelY(b)+'%']},{duration:1500,delay:D,easing:spring(.42,11)});$$('svg',e).forEach(s=>an(s,{scale:['1 1','1 2.6','1 .8','1 1.6','1 1']},{duration:1500,delay:D,easing:'ease-out'}));
   const end=big.textContent;big.textContent=end.replace(RE,a.toLocaleString('de-DE'));setTimeout(()=>{big.textContent=end;count(big,a,600);an(big,{transform:['scale(1)','scale(1.18)','scale(1)']},{duration:520,easing:'ease-out'})},D);
-  if(b>=2&&a<2)setTimeout(()=>{for(let i=0;i<22;i++){const s=document.createElement('i');s.className='bb';const z=6+i%5*4;s.style.cssText=`left:${(i*43+7)%96}%;top:104%;width:${z}px;height:${z}px`;c.querySelector('.sea').append(s);an(s,{opacity:[0,.75,.75,0],transform:['none',`translate(${(i%3-1)*18}px,${-c.clientHeight*(.75+i%4*.1)}px)`]},{duration:1400+i%5*220,delay:i*50,fill:'none',easing:'ease-in-out'})}},D+250)}
+  if(b>=ziel&&a<ziel)setTimeout(()=>{for(let i=0;i<22;i++){const s=document.createElement('i');s.className='bb';const z=6+i%5*4;s.style.cssText=`left:${(i*43+7)%96}%;top:104%;width:${z}px;height:${z}px`;c.querySelector('.sea').append(s);an(s,{opacity:[0,.75,.75,0],transform:['none',`translate(${(i%3-1)*18}px,${-c.clientHeight*(.75+i%4*.1)}px)`]},{duration:1400+i%5*220,delay:i*50,fill:'none',easing:'ease-in-out'})}},D+250)}
 // Bilanz nach einem geschafften Training: {day, date, n, goal, count, up, K, X, since}. done läuft, wenn sie geschlossen ist.
 export function bilanz(d,done){
   const k=d.K?d.K.at(-1):0,rund=Math.abs(k)<9.95?1:0,kurve=!!d.K&&d.K.some(v=>Math.abs(v)>=.05),lo=Math.min(0,...(d.K||[])),hi=Math.max(lo+1,...(d.K||[])),Xm=d.X?.at(-1)||1,Y=v=>140-(v-lo)*130/(hi-lo),pts=kurve&&d.K.map((v,i)=>`${d.X[i]*338/Xm} ${Y(v)}`).join('L');

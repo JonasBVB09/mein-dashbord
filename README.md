@@ -23,6 +23,10 @@ Eine Web-App darf Apple Health nicht direkt lesen. Ein Kurzbefehl auf dem iPhone
 
 `TEST="$PWD/mac/test/alltag.cjs" mac/test/pruefen.sh` prüft unter anderem den Tageswechsel bei offener App, Tipps vor dem Laden der Daten, Zielgewicht, Cardio neben einem Trainingstag und die Beschriftung der Formkurve.
 
+## Ziele und Plan
+
+Trainings je Woche und Liter Wasser am Tag stehen in `ziele`. Cardio neben Push, Pull oder Beine steht als `cardio: true` im Eintrag `done-<Datum>`. Die Reihenfolge der Übungen steht in `ord`, nachgetragene Gewichte sind gewöhnliche `log`-Einträge mit früherem Datum. Test: `TEST="$PWD/mac/test/plan.cjs" mac/test/pruefen.sh`.
+
 ## Formkurve und Trainings der Uhr
 
 Kraft ist in der Formkurve der Durchschnitt der Steigerung je Übung in Prozent. Entfernte Übungen bleiben mit `weg: <Datum>` gespeichert, damit die Kurve nicht springt. Trainings der Uhr ordnet `klasse()` in `app.js` ein: Cardio ab zehn Minuten steht von allein im Kalender, Krafttraining und unbekannte Arten fragt die App ab, Spaziergänge zählen nicht. Antworten stehen in `uhr-<Datum>T<hh-mm>`. Test: `TEST="$PWD/mac/test/uhr.cjs" mac/test/pruefen.sh`.
