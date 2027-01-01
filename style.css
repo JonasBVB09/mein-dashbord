@@ -112,3 +112,6 @@ textarea{display:block;width:100%;margin-top:6px;border-radius:15px;border:2px s
 @media(max-width:899px){.zw{grid-template-columns:1.25fr 1fr;gap:16px}.dc b{font-size:11px;letter-spacing:-.04em}}
 .bl.wks .jz{color:var(--ink);font-weight:700}
 @media(max-width:899px){.bl.wks span{white-space:normal;line-height:1.25}}
+/* Ziele antippen, Übungen sortieren */
+.zw{width:100%}.zw.ein{grid-template-columns:1fr!important}.wat .hd .i{width:16px;height:16px}.wat .hd>.i{width:21px;height:21px}
+.so{min-height:60px;padding:7px 0}.so .btn{width:46px;padding:0;flex:none}.so .btn .i{rotate:90deg}.so .btn:disabled{opacity:.35}.fu{padding:0}.fu button{min-height:50px;font-weight:650}.fu .r{gap:12px}
