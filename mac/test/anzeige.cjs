@@ -47,6 +47,9 @@ I['wo-' + tag(-1) + 'T18-00'] = { t: 'wo', date: tag(-1), at: '18:00', art: 'Run
       await p.evaluate(() => document.querySelector('#toast').hidden = true); const s = p.viewportSize(), H = await p.evaluate(() => document.querySelector('#m').scrollHeight + (innerWidth < 900 ? 75 : 0)); await p.setViewportSize({ width: s.width, height: Math.max(s.height, H) }); await p.waitForTimeout(150); await p.screenshot({ path: path.join(tmp, `${n}-${v}.png`) }); await p.setViewportSize(s);
     }
     const t = await zu(p, 'verlauf'); ok(n + ' Verlauf', await p.locator('.kgc svg').count() === 1 && await p.locator('.wks .bar').count() === 8 && await p.locator('.cols .card').count() === 7 && await p.locator('.same .li').count() === 11, t);
+    // Erwartete Kalenderwochen unabhängig von der App gerechnet: Wochen seit dem Montag der Woche mit dem 4. Januar
+    const soll = [...Array(8)].map((_, i) => { const d = new Date(tag(-7 * (7 - i)) + 'T00:00Z'), m = x => x - (new Date(x).getUTCDay() + 6) % 7 * 864e5, j = new Date(m(+d) + 3 * 864e5).getUTCFullYear(); return 'KW ' + (1 + (m(+d) - m(Date.UTC(j, 0, 4))) / 6048e5); }), ist = (await p.locator('.bl.wks span').allInnerTexts()).map(x => x.replace(/\s+/g, ' '));
+    ok(n + ' Kalenderwochen', ist.join() === soll.join() && await p.evaluate(() => [...document.querySelectorAll('.bl.wks span')].every(e => e.scrollWidth <= e.clientWidth)), [ist, soll]);
     if (n === 'mac') { await p.hover('.kgc'); ok('Gewicht zeigt Wert beim Zeigen', /kg/.test(await p.locator('.kgc g').textContent())); }
     await p.click('[data-range="28"]'); ok(n + ' Zeitraum', await p.locator('[data-range="28"][aria-pressed=true]').count() === 1 && await p.locator('.kgc svg').count() === 1); await p.click('[data-range="125"]');
     await p.click('.cols [data-id=ex-01]'); await p.waitForSelector('#d[open] .past'); await p.click('[data-close]');
