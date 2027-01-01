@@ -3,6 +3,7 @@
 Trainingsplan, Trainingskalender, Verlauf, Wasser sowie Schritte und Trainings aus Apple Health, dazu das Wetter. Web-App für Mac, iPhone und iPad. Statische Seite ohne Build-Schritt, gehostet über GitHub Pages.
 
 - `app.js` Oberfläche, `style.css` Aussehen, `sync.js` Verschlüsselung und Abgleich über Firebase
+- `motion.js`, `motion.css` Animationen und die Bilanz nach einem Training, ohne Bibliothek
 - `woche.js` Wochenrückblick und Trainings je Woche, `extras.js` Wetter (Open-Meteo)
 - `config.js` Projektkennung von Firebase (kein Geheimnis)
 - `firestore.rules` Zugriffsregeln, müssen in Firebase eingetragen sein

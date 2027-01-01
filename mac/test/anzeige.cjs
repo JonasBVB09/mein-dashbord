@@ -17,7 +17,7 @@ I['wo-' + tag(-1) + 'T18-00'] = { t: 'wo', date: tag(-1), at: '18:00', art: 'Run
   fs.mkdirSync(tmp, { recursive: true });
   const b = await chromium.launch({ args: ['--no-proxy-server'] }), em = 'm' + Date.now() + '@example.com', pw = 'ein-Test-Pässwort-1'; let wetter = false;
   const mk = async o => {
-    const c = await b.newContext({ timezoneId: 'Europe/Berlin', locale: 'de-DE', serviceWorkers: 'block', ...o }), p = await c.newPage(); p.setDefaultTimeout(15000); p.on('pageerror', e => ok('Seitenfehler ' + e.message, false));
+    const c = await b.newContext({ timezoneId: 'Europe/Berlin', reducedMotion: 'reduce', locale: 'de-DE', serviceWorkers: 'block', ...o }), p = await c.newPage(); p.setDefaultTimeout(15000); p.on('pageerror', e => ok('Seitenfehler ' + e.message, false));
     await c.route(/open-meteo/, r => { const u = r.request().url(); if (!wetter && !u.includes('geocoding')) return r.abort(); return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: u.includes('geocoding') ? { results: [{ name: 'Teststadt', admin1: 'Testland', country: 'Deutschland', latitude: 51.51494, longitude: 7.466 }] } : { current: { temperature_2m: 4.4, weather_code: 61 }, daily: { time: [0, 1, 2, 3].map(tag), weather_code: [61, 3, 71, 0], temperature_2m_max: [6.2, 5, 1, 3], temperature_2m_min: [-.8, 1, -4, -6], precipitation_probability_max: [70, 20, 60, null] } } }); });
     await p.goto(U); await p.waitForSelector('#em'); return p;
   };

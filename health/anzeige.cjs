@@ -11,7 +11,7 @@ const datei = ['dashboard-health-1', '=stand', tag(0) + 'T14:03:00+01:00', '=sta
 (async () => {
   fs.writeFileSync(path.join(tmp, 'health.txt'), datei); fs.writeFileSync(path.join(tmp, 'falsch.txt'), 'hallo');
   const b = await chromium.launch({ args: ['--no-proxy-server'] }), em = 'h' + Date.now() + '@example.com', pw = 'ein-Test-Pässwort-1';
-  const mk = async o => { const c = await b.newContext({ timezoneId: 'Europe/Berlin', ...o }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => ok('Seitenfehler ' + e.message, false)); await p.goto(U); await p.waitForSelector('#em'); return p; };
+  const mk = async o => { const c = await b.newContext({ timezoneId: 'Europe/Berlin', reducedMotion: 'reduce', ...o }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => ok('Seitenfehler ' + e.message, false)); await p.goto(U); await p.waitForSelector('#em'); return p; };
   const an = async p => { await p.fill('#em', em); await p.fill('#pw', pw); await p.click('#lo .p'); await p.waitForSelector('.home'); };
   const zu = async (p, v) => { await p.evaluate(v => location.hash = v, v); await p.waitForTimeout(200); return p.innerText('#v'); }, meld = p => p.innerText('#toast');
   const A = await mk({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }), B = await mk({ ...devices['iPhone 14'] });
