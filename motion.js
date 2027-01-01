@@ -44,7 +44,8 @@ function sea(l){const c=$('.wat');if(!c)return;const P='M0 8'+[...Array(8)].map(
 export const before=()=>{const p=$('#pill');lastBox=p&&p._box};
 // Gleitende Auswahl in der Navigation
 function pill(move){
-  const cur=$('nav [aria-current]'),n=$('#n');$('#pill')?.remove();if(!cur)return;
+  const cur=$$('nav [aria-current]').find(e=>e.offsetParent),n=$('#n'); // auf dem iPhone ist „Woche“ ausgeblendet und „Mehr“ markiert
+  $('#pill')?.remove();if(!cur)return;
   const nb=n.getBoundingClientRect(),b=(matchMedia('(max-width:899px)').matches?cur.querySelector('svg'):cur).getBoundingClientRect(),box={x:b.x-nb.x-n.clientLeft,y:b.y-nb.y-n.clientTop+n.scrollTop,w:b.width,h:b.height,c:getComputedStyle(cur).getPropertyValue('--c')},at=q=>`translate(${q.x}px,${q.y}px)`,p=document.createElement('i');
   p.id='pill';p._box=box;p.style.cssText=`width:${box.w}px;height:${box.h}px;transform:${at(box)};background:${box.c}`;n.prepend(p);
   if(move&&!calm&&lastBox&&lastBox.w===box.w&&(lastBox.x!==box.x||lastBox.y!==box.y)){an(p,{transform:[at(lastBox),at(box)]},{duration:700,easing:SOFT});an(p,{background:[lastBox.c,box.c]},{duration:350});an(cur.querySelector('svg'),{transform:['scale(.7) rotate(-14deg)','none']},{duration:700,easing:POP})}}
@@ -52,7 +53,7 @@ addEventListener('resize',()=>pill());
 export function after(view,ok,water){
   const enter=ok&&view!==last,dx=enter&&last?(ORDER.indexOf(view)>ORDER.indexOf(last)?70:-70):0;$('#v').style.setProperty('--now',-performance.now()+'ms');
   pill(true);
-  const wc=$('.wxc');if(wc&&wc.querySelector('[href="#i-cloud-rain"]'))wc.insertAdjacentHTML('beforeend',`<div class="fx">${[...Array(26)].map((_,i)=>`<i style="left:${(i*37+9)%108}%;opacity:${.22+i%4*.1};animation-duration:${900+i%5*130}ms;animation-delay:${Math.round(-performance.now()-i*347)}ms"></i>`).join('')}</div>`);
+  const wc=$('.wxc');if(wc&&wc.querySelector('.wxn [href="#i-cloud-rain"]'))wc.insertAdjacentHTML('beforeend',`<div class="fx">${[...Array(26)].map((_,i)=>`<i style="left:${(i*37+9)%108}%;opacity:${.22+i%4*.1};animation-duration:${900+i%5*130}ms;animation-delay:${Math.round(-performance.now()-i*347)}ms"></i>`).join('')}</div>`);
   const e=sea(water),on=!!$('.wxn');sicht.disconnect();$$('.wat,.wxc').forEach(c=>sicht.observe(c));
   if(ok)last=view;const wxNeu=on&&!wxOn;if(wc)wxOn=on;if(calm)return;
   if(enter){hold(1750);io?.disconnect();let n=0,t=0;io=new IntersectionObserver(E=>{if(performance.now()-t>200){n=0;t=performance.now()}E.filter(x=>x.isIntersecting).forEach(x=>{io.unobserve(x.target);reveal(x.target,n++*75,dx);if(x.target.classList.contains('wat'))an(x.target.querySelector('.lv'),{top:['108%',levelY(water)+'%']},{duration:1500,easing:spring(.5,10),delay:150})})},{root:$('#m'),rootMargin:'0px 0px -40px'});
